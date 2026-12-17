@@ -1,0 +1,77 @@
+{
+  "name": "bus-finding-funding-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Funding admin: the website where staff load and maintain funding schemes",
+  "repository": "git@github.com:govuk-business/bus-finding-funding-admin.git",
+  "license": "MIT",
+  "scripts": {
+    "setup": "npm ci",
+    "build": "node esbuild/esbuild",
+    "start": "node dist/server.js",
+    "start:dev": "node esbuild/esbuild --watch",
+    "lint": "eslint . --cache --max-warnings 0",
+    "lint-fix": "eslint . --cache --max-warnings 0 --fix",
+    "typecheck": "tsc && tsc -p assets/js",
+    "test": "jest",
+    "clean": "rm -rf dist test_results"
+  },
+  "engines": {
+    "node": "^26",
+    "npm": ">=11.21"
+  },
+  "devDependencies": {
+    "@jgoz/esbuild-plugin-typecheck": "5.0.0",
+    "@ministryofjustice/eslint-config-hmpps": "1.0.4",
+    "@ministryofjustice/frontend-types": "2.1.1",
+    "@tsconfig/node26": "26.0.2",
+    "@types/bunyan": "1.8.11",
+    "@types/bunyan-format": "0.2.9",
+    "@types/compression": "1.8.1",
+    "@types/express": "5.0.6",
+    "@types/http-errors": "2.0.5",
+    "@types/jest": "30.0.0",
+    "@types/node": "26.6.11",
+    "@types/nunjucks": "3.2.6",
+    "@types/supertest": "7.2.1",
+    "del": "9.0.1",
+    "esbuild": "0.28.2",
+    "esbuild-plugin-copy": "2.1.1",
+    "esbuild-plugin-manifest": "1.0.5",
+    "esbuild-sass-plugin": "3.7.0",
+    "jest": "30.5.2",
+    "sass": "1.109.0",
+    "supertest": "7.3.2",
+    "ts-jest": "29.4.15",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "glob@10 || 13": "^14.0.7",
+    "minimatch@10 || 11": "^11.0.10",
+    "brace-expansion": "5.1.4",
+    "js-yaml": "3.15.3",
+    "mv": {
+      "rimraf": "^6.1.4"
+    }
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "dtrace-provider": false,
+    "esbuild": false,
+    "fsevents": false,
+    "unrs-resolver": false
+  },
+  "dependencies": {
+    "@ministryofjustice/frontend": "13.0.0",
+    "@ministryofjustice/hmpps-monitoring": "2.2.0",
+    "bunyan": "1.8.15",
+    "bunyan-format": "0.2.1",
+    "compression": "1.8.2",
+    "express": "5.3.0",
+    "govuk-frontend": "6.6.0",
+    "helmet": "9.0.0",
+    "http-errors": "2.0.1",
+    "nocache": "4.0.0",
+    "nunjucks": "3.2.4"
+  }
+}

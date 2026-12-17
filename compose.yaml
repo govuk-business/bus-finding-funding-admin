@@ -1,0 +1,24 @@
+# Runs the Funding admin in a container, built from the Dockerfile:
+#
+#   docker compose up --build
+#
+# Then go to http://localhost:3000. The password is "local".
+services:
+  app:
+    build:
+      context: .
+      args:
+        BUILD_NUMBER: ${BUILD_NUMBER:-local}
+        GIT_REF: ${GIT_REF:-local}
+        GIT_BRANCH: ${GIT_BRANCH:-local}
+    environment:
+      ENVIRONMENT_NAME: Local
+      SITE_PASSWORD: local
+      # There is no HTTPS on a laptop.
+      HTTPS_ONLY: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=-", "http://127.0.0.1:3000/health"]
+      interval: 3s
+      retries: 20

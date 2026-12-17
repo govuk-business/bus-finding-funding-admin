@@ -1,0 +1,9 @@
+@use 'pkg:govuk-frontend' with (
+  $govuk-global-styles: true,
+  $govuk-page-width: 1170px
+);
+@use 'pkg:@ministryofjustice/frontend';
+
+@use './components/header-bar';
+@use './components/error-pages';
+@use './overrides/local';

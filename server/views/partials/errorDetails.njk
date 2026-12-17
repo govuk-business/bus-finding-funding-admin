@@ -1,0 +1,15 @@
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+
+{# Only on a laptop: server/errorHandler.ts leaves the error out in production #}
+{% if error.message or error.stack %}
+  {% set detailsHtml %}
+    <p>Status: {{ status }}</p>
+    <p>{{ error.message }}</p>
+    <pre class="app-error-stack">{{ error.stack }}</pre>
+  {% endset %}
+
+  {{ govukDetails({
+    summaryText: "Error details",
+    html: detailsHtml
+  }) }}
+{% endif %}

@@ -99,7 +99,7 @@ When it is deployed, the website writes one JSON object to a line, in the [Elast
 
 ## Deploy to Heroku
 
-The website runs on the Heroku app `govuk-business-funding-admin`, as a container image.
+The website runs on the Heroku app `finding-funding-curation`, as a container image. The app was made for an earlier demonstration, and is reused until the website moves to AWS. Engineering Enablement can rename it to `govuk-business-funding-admin`. If they do, change `HEROKU_APP_NAME` in `.github/workflows/pipeline.yml`.
 
 Every change merged to `main` is deployed once the `test` and `docker` checks pass. The `deploy` job in `.github/workflows/pipeline.yml` runs `scripts/deploy-heroku.sh`, which builds the image, pushes it to Heroku, releases it, and checks that it starts, stays up and answers `/health` with the commit that was deployed. If a check fails, it puts back the version that was live before.
 
@@ -109,9 +109,9 @@ To deploy again without a code change, run the **Test and deploy** workflow by h
 
 This only needs doing once, by someone with access to the Heroku app and admin access to this repository.
 
-1. Set the app to run container images: `heroku stack:set container -a govuk-business-funding-admin`.
-2. The app ran the first version of the funding data API before. Remove all of that API's settings under **Settings > Config Vars**, because a setting there replaces the one in the image. Check that `heroku ps -a govuk-business-funding-admin` shows one `web` process and nothing else.
-3. Under **Settings > Config Vars**, set `SITE_PASSWORD` to a long random value, and `ENVIRONMENT_NAME` to `Prototype`.
+1. Set the app to run container images: `heroku stack:set container -a finding-funding-curation`.
+2. Under **Settings > Config Vars**, set `SITE_PASSWORD` to a long random value, and `ENVIRONMENT_NAME` to `Prototype`. Remove any other settings, because a setting there replaces the one in the image. The demonstration's settings were removed when the app was reused.
+3. Check that `heroku ps -a finding-funding-curation` shows one `web` process and nothing else.
 4. In this repository, under **Settings > Environments > heroku**, add a Heroku API key that can deploy the app as a secret called `HEROKU_API_KEY`. The environment is limited to the `main` branch.
 
 ## Licence

@@ -97,6 +97,7 @@ jobs:
         run: scripts/deploy-heroku.sh
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-          HEROKU_APP_NAME: govuk-business-funding-admin
+          # Made for an earlier demonstration, and reused. See "Deploy to Heroku" in README.md.
+          HEROKU_APP_NAME: finding-funding-curation
           BUILD_NUMBER: ${{ github.run_number }}
           GIT_BRANCH: ${{ github.ref_name }}

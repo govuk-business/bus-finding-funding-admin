@@ -1,0 +1,103 @@
+name: Test and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# All jobs use Ubuntu 26.04 rather than ubuntu-latest, so the version only
+# changes when we change it.
+
+jobs:
+  # The rule that protects main needs this job to pass, by its name.
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # The version kept on the runner can be older, with an npm older than
+          # package.json allows.
+          check-latest: true
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      - run: npm run build
+
+      - run: npm test
+
+  # Builds the container image, starts it with compose.yaml, and checks that
+  # it is healthy, asks for a password, and is the commit being tested.
+  docker:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      GIT_REF: ${{ github.sha }}
+      GIT_BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image and start it
+        run: docker compose up --build --wait --wait-timeout 180
+
+      - name: Check it
+        run: |
+          curl --silent --fail-with-body http://127.0.0.1:3000/health | jq --exit-status --arg ref "$GIT_REF" '.status == "UP" and .build.gitRef == $ref'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://127.0.0.1:3000/)" = "302 http://127.0.0.1:3000/password?returnUrl=%2F"
+          page="$(curl --silent --fail-with-body http://127.0.0.1:3000/password)"
+          stylesheet="$(grep --only-matching --extended-regexp '/assets/css/index\.[A-Z0-9]+\.css' <<<"$page")"
+          curl --silent --fail --output /dev/null "http://127.0.0.1:3000$stylesheet"
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop it
+        if: always()
+        run: docker compose down --volumes
+
+  # Deploys main to Heroku once the tests and the container check pass. Run
+  # the workflow by hand on main to deploy again without a code change. See
+  # "Deploy to Heroku" in README.md.
+  deploy:
+    needs: [test, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment:
+      name: heroku
+      url: ${{ steps.deploy.outputs.url }}
+    # One at a time, and a deploy that has started is never stopped part way.
+    concurrency:
+      group: deploy-heroku
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: deploy
+        run: scripts/deploy-heroku.sh
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          # Made for an earlier demonstration, and reused. See "Deploy to Heroku" in README.md.
+          HEROKU_APP_NAME: finding-funding-curation
+          BUILD_NUMBER: ${{ github.run_number }}
+          GIT_BRANCH: ${{ github.ref_name }}

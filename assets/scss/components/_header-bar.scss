@@ -1,0 +1,53 @@
+@use 'govuk-frontend/dist/govuk';
+
+.app-header {
+  @include govuk.govuk-responsive-padding(3, 'top');
+  @include govuk.govuk-responsive-padding(3, 'bottom');
+  background-color: govuk.govuk-colour('black');
+
+  &__container {
+    @include govuk.govuk-width-container;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  &__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: govuk.govuk-spacing(1) govuk.govuk-spacing(3);
+
+    &__organisation-name {
+      @include govuk.govuk-font($size: 24, $weight: 'bold');
+    }
+
+    &__service-name {
+      @include govuk.govuk-font(24);
+    }
+  }
+
+  &__link {
+    @include govuk.govuk-link-common;
+    @include govuk.govuk-link-style-default;
+
+    &:link,
+    &:visited,
+    &:active {
+      color: govuk.govuk-colour('white');
+      text-decoration: none;
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus {
+      color: govuk.govuk-colour('black');
+    }
+  }
+
+  @media print {
+    display: none;
+  }
+}

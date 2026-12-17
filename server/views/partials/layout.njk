@@ -1,0 +1,20 @@
+{% extends "govuk/template.njk" %}
+
+{% block head %}
+  <meta name="robots" content="noindex, nofollow">
+  <link href="{{ '/assets/css/index.css' | assetMap }}" rel="stylesheet"/>
+{% endblock %}
+
+{% block pageTitle %}{{ pageTitle + " – " if pageTitle }}{{ applicationName }} – GOV.UK Business{% endblock %}
+
+{% block header %}
+  {% include "./header.njk" %}
+{% endblock %}
+
+{% block footer %}
+  {% include "./footer.njk" %}
+{% endblock %}
+
+{% block bodyEnd %}
+  <script type="module" src="{{ '/assets/js/index.js' | assetMap }}"></script>
+{% endblock %}

@@ -1,0 +1,13 @@
+# Only the files the image is built from. Everything else stays out, including
+# .env files, local node_modules and the git history.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!tsconfig.json
+!esbuild
+!assets
+!server
+!server.ts
+!logger.ts
+**/*.test.ts

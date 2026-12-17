@@ -1,0 +1,17 @@
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+<header class="app-header" role="banner">
+  <div class="app-header__container">
+    <div class="app-header__title">
+      <a class="app-header__link app-header__title__organisation-name" href="/">GOV.UK Business</a>
+
+      <a class="app-header__link app-header__title__service-name" href="/">{{ applicationName }}</a>
+
+      {% if environmentName %}
+        {{ govukTag({
+          text: environmentName,
+          attributes: { "data-qa": "header-environment-tag" }
+        }) }}
+      {% endif %}
+    </div>
+  </div>
+</header>

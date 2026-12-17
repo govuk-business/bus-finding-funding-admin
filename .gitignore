@@ -1,0 +1,20 @@
+# Packages and build output
+node_modules/
+dist/
+test_results/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# Settings for running on a laptop. They can hold secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store

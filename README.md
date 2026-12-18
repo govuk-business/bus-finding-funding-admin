@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, and everything a page needs. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, and a page to check a funding workbook. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -181,6 +181,17 @@ npm run lint-fix
 `openapi-typescript` is not one of this website's packages, because it does not yet work with TypeScript 6. It is only needed for this.
 
 The website's token is issued by the API's **Issue a token** workflow, for the client `funding-admin`, with a second person's approval. See [Issue a token for a client on Heroku](https://github.com/govuk-business/bus-finding-funding-api#issue-a-token-for-a-client-on-heroku) in the API's README. The workflow sets `FUNDING_API_URL` and `FUNDING_API_TOKEN` on the Heroku app.
+
+## Checking a workbook
+
+At `/workbook`, someone with the change level uploads TPX's One Platform schema workbook, and sees which rows can be loaded and which cannot, with the reason for each. They can download the list of problems as a text file, to send to whoever keeps the workbook. Nothing is saved.
+
+- The file must be an `.xlsx` of up to 10MB, with sheets called Loans, Grants and Equities. It is read in memory and not kept.
+- It is unzipped once, under a limit of 50MB, and the workbook reader is given a clean copy of what was unzipped. A small file can be made to unzip to many gigabytes, or to look different to two different unzippers. A sheet with a value far from the rest, such as in cell XFD10000, is refused too, because it would be read as a table that size.
+- Only the values in cells are read: a formula gives the value the spreadsheet last worked out for it. A formula that went wrong, such as `#REF!`, is listed as a problem, not read as empty. Comments, who wrote them, and the document's properties are not unzipped. `verified_by` is read, to send with a scheme, but is never shown or put in the list of problems.
+- The code is in `server/workbook`, moved from the old TypeScript funding data API. `mapping.ts` holds how the workbook's values map to the API's lists, with the reason for each decision. Change it there when the workbook uses a new value.
+- The allowed values come from the API (`GET /v1/lists`), and the checks match the API's own, so a row that can be loaded here is not refused by the API for the same reason.
+- The list of problems is kept with the person's session until they check another workbook, so that they can download it. A very long list is cut short.
 
 ## Deploy to Heroku
 

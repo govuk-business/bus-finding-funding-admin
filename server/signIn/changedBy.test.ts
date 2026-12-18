@@ -32,11 +32,13 @@ function appThatSaysWhoIsSignedIn() {
   }
   app.get('/who', who)
   app.post('/who', who)
+  // A page that takes a file: see server/middleware/uploads.ts
+  app.post('/workbook', who)
   return { agent: request.agent(app), notify }
 }
 
 describe('who is signed in', () => {
-  it('is known to the funding data API module on every page, including a form that was sent', async () => {
+  it('is known to the funding data API module on every page, including a form that was sent and a file', async () => {
     const { agent, notify } = appThatSaysWhoIsSignedIn()
     const code = await askForCode(agent, notify, testStaff.change.email)
     await enterCode(agent, code!)
@@ -47,6 +49,11 @@ describe('who is signed in', () => {
       .post('/who')
       .type('form')
       .send({ _csrf: csrfTokenIn(page.text), name: 'a' })
+      .expect(200, testStaff.change.email)
+    await agent
+      .post('/workbook')
+      .field('_csrf', csrfTokenIn(page.text))
+      .attach('file', Buffer.alloc(200_000), 'workbook.xlsx')
       .expect(200, testStaff.change.email)
   })
 

@@ -11,6 +11,10 @@
     <div class="govuk-grid-column-two-thirds">
       <h1 class="govuk-heading-l">Find a scheme</h1>
 
+      {% if user.level == "change" %}
+        <p class="govuk-body"><a class="govuk-link" href="/schemes/new">Add a scheme</a> that is not in the list.</p>
+      {% endif %}
+
       {% if example %}
         {{ govukWarningText({ text: "These are made-up example schemes, not real ones." }) }}
       {% endif %}

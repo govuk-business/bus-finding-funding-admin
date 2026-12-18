@@ -6,18 +6,10 @@ import FundingDataError from '../data/fundingData/fundingDataError'
 import type { Lists, Scheme, VersionedScheme } from '../data/fundingData/types'
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
-import { LABELS, shownChanges } from '../schemes/display'
-import {
-  errorsByField,
-  fieldErrors,
-  forPage,
-  fromForm,
-  PREMISES_TENURES,
-  toForm,
-  type FieldError,
-  type FormValues,
-} from '../schemes/form'
+import { shownChanges } from '../schemes/display'
+import { errorsByField, fieldErrors, fromForm, toForm, type FieldError, type FormValues } from '../schemes/form'
 import { today } from '../workbook/changes'
+import { formPage } from './schemeForm'
 
 type SchemeChange = NonNullable<SessionData['schemeChange']>
 type IdRequest = Request<{ id: string }>
@@ -97,20 +89,7 @@ export default function schemeChangeRoutes({ fundingData }: Services): Router {
   }
 
   const showForm = (res: Response, page: FormPage, status = 200) => {
-    const errors = page.errors ?? []
-    res.status(status).render('pages/schemes/change', {
-      ...page,
-      values: forPage(page.values),
-      errors,
-      errorList: [...errors, ...(page.others ?? []).map(text => ({ text }))],
-      errorFor: errorsByField(errors),
-      labels: LABELS,
-      premisesTenures: PREMISES_TENURES,
-      areaNames: {
-        countries: page.lists.areas.filter(area => area.level === 'country').map(area => area.name),
-        regions: page.lists.areas.filter(area => area.level === 'region').map(area => area.name),
-      },
-    })
+    res.status(status).render('pages/schemes/change', { ...page, ...formPage(page) })
   }
 
   /** The latest version of the scheme on the form, after someone else changed it */

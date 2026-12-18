@@ -14,6 +14,12 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
+      {% if added %}
+        {{ govukNotificationBanner({
+          type: "success",
+          html: '<p class="govuk-notification-banner__heading">The scheme is added</p><p class="govuk-body">Find funding shows it within 5 minutes.</p>'
+        }) }}
+      {% endif %}
       {% if saved %}
         {{ govukNotificationBanner({
           type: "success",

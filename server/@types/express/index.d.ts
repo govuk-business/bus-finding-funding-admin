@@ -1,4 +1,4 @@
-import type { ChangedScheme } from '../../data/fundingData/types'
+import type { ChangedScheme, NewScheme } from '../../data/fundingData/types'
 import type { FormValues } from '../../schemes/form'
 import type { Level } from '../../signIn/staffList'
 
@@ -19,8 +19,18 @@ declare module 'express-session' {
       /** New for each change, so that a check page for an earlier change, in another tab, cannot save this one */
       checkId: string
     }
+    /** A new scheme, between the check page and adding it. See server/routes/schemeAdding.ts */
+    schemeAdd?: {
+      /** What the person entered, to show again */
+      sent: FormValues
+      scheme: NewScheme
+      /** New for each scheme, so that an earlier check page cannot add this one */
+      checkId: string
+    }
     /** The scheme whose change was just saved, for its page to say so once */
     schemeSaved?: string
+    /** The scheme that was just added, for its page to say so once */
+    schemeAdded?: string
   }
 }
 

@@ -10,7 +10,7 @@
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 {% from "govuk/components/textarea/macro.njk" import govukTextarea %}
 
-{% set pageTitle = ("Error: " if errorList | length else "") + "Change " + scheme.name %}
+{% set pageTitle = ("Error: " if errorList | length else "") + ("Add a scheme" if adding else "Change " + scheme.name) %}
 
 {% macro textField(property, hint = "", long = false, width = "") %}
   {% if long %}
@@ -96,7 +96,11 @@
 {% endmacro %}
 
 {% block beforeContent %}
-  {{ govukBackLink({ text: scheme.name, href: "/schemes/" + (scheme.id | urlencode) }) }}
+  {% if adding %}
+    {{ govukBackLink({ text: "Find a scheme", href: "/schemes" }) }}
+  {% else %}
+    {{ govukBackLink({ text: scheme.name, href: "/schemes/" + (scheme.id | urlencode) }) }}
+  {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -112,14 +116,49 @@
         }) }}
       {% endif %}
 
-      <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
-      <h1 class="govuk-heading-l">Change {{ scheme.name }}</h1>
+      {% if adding %}
+        <h1 class="govuk-heading-l">Add a scheme</h1>
 
-      <p class="govuk-body">Change what you need to, then check the changes before they are saved. This is {{ "a loan" if scheme.type == "loan" else ("a grant" if scheme.type == "grant" else "an equity investment") }}. That cannot change: a scheme that becomes another type is a new scheme.</p>
+        <p class="govuk-body">Fill in what you know, then check the scheme before it is added. Find a scheme first, to make sure it is not there already.</p>
 
-      <form method="post" action="/schemes/{{ scheme.id | urlencode }}/change" novalidate>
-        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-        <input type="hidden" name="version" value="{{ version }}">
+        <form method="post" action="/schemes/new" novalidate>
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+          {{ govukInput({
+            label: { text: "ID", classes: "govuk-label--s" },
+            hint: { text: "A permanent name for the scheme, in lower case letters and numbers joined by hyphens or underscores. For example, start_up_loans_uk. It cannot change." },
+            id: "id",
+            name: "id",
+            value: values.id,
+            spellcheck: false,
+            autocomplete: "off",
+            classes: "govuk-!-width-two-thirds",
+            errorMessage: { text: errorFor.id } if errorFor.id else undefined
+          }) }}
+
+          {% set typeItems = [] %}
+          {% for item in lists.fundingTypes %}
+            {% set typeItems = (typeItems.push({ value: item.code, text: item.name }), typeItems) %}
+          {% endfor %}
+          {{ govukRadios({
+            idPrefix: "type",
+            name: "type",
+            fieldset: { legend: { text: "Type of funding", classes: "govuk-fieldset__legend--s" } },
+            hint: { text: "It cannot change. A scheme that becomes another type is a new scheme." },
+            value: values.type,
+            errorMessage: { text: errorFor.type } if errorFor.type else undefined,
+            items: typeItems
+          }) }}
+      {% else %}
+        <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
+        <h1 class="govuk-heading-l">Change {{ scheme.name }}</h1>
+
+        <p class="govuk-body">Change what you need to, then check the changes before they are saved. This is {{ "a loan" if scheme.type == "loan" else ("a grant" if scheme.type == "grant" else "an equity investment") }}. That cannot change: a scheme that becomes another type is a new scheme.</p>
+
+        <form method="post" action="/schemes/{{ scheme.id | urlencode }}/change" novalidate>
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+          <input type="hidden" name="version" value="{{ version }}">
+      {% endif %}
 
         <h2 class="govuk-heading-m">About the scheme</h2>
         {{ textField("name") }}
@@ -224,18 +263,24 @@
         {{ yesNoField("premisesRequired") }}
         {{ choiceField("premisesTenure", premisesTenures) }}
 
-        {% if scheme.type == "loan" %}
-          <h2 class="govuk-heading-m">About the loan</h2>
+        {% if adding %}
+          <p class="govuk-body">Fill in only the section for the type of funding chosen at the top. The others are not kept.</p>
+        {% endif %}
+
+        {% if adding or scheme.type == "loan" %}
+          <h2 class="govuk-heading-m">{{ "If it is a loan" if adding else "About the loan" }}</h2>
           {{ textField("interestRate") }}
           {{ textField("repaymentTerm") }}
           {{ textField("fees") }}
-        {% elif scheme.type == "grant" %}
-          <h2 class="govuk-heading-m">About the grant</h2>
+        {% endif %}
+        {% if adding or scheme.type == "grant" %}
+          <h2 class="govuk-heading-m">{{ "If it is a grant" if adding else "About the grant" }}</h2>
           {{ textField("contribution", "How much of the cost the grant pays") }}
           {{ yesNoField("paidInArrears") }}
           {{ yesNoField("subsidyControlApplies") }}
-        {% elif scheme.type == "equity" %}
-          <h2 class="govuk-heading-m">About the investment</h2>
+        {% endif %}
+        {% if adding or scheme.type == "equity" %}
+          <h2 class="govuk-heading-m">{{ "If it is equity investment" if adding else "About the investment" }}</h2>
           {{ textField("investmentType", "For example, venture capital") }}
           {{ yesNoField("ownershipExchangeRequired") }}
           {{ yesNoField("followOnInvestmentAvailable") }}
@@ -255,7 +300,11 @@
         {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
       </form>
 
-      <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">Cancel and go back to the scheme</a></p>
+      {% if adding %}
+        <p class="govuk-body"><a class="govuk-link" href="/schemes">Cancel</a></p>
+      {% else %}
+        <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">Cancel and go back to the scheme</a></p>
+      {% endif %}
     </div>
   </div>
 {% endblock %}

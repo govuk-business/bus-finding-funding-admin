@@ -43,6 +43,14 @@ export default {
       requiredInProduction,
     ),
   },
+  fundingApi: {
+    // Without it on a laptop, made-up schemes are used. When deployed without it, pages that need the API say to try
+    // again later, until the website has its token (FF-242)
+    url: get('FUNDING_API_URL', ''),
+    token: get('FUNDING_API_TOKEN', ''),
+    // The same setting as the API's. Only "true" sends the signed-in person's address with each change
+    recordWhoMadeChanges: get('RECORD_WHO_MADE_CHANGES', 'false') === 'true',
+  },
   notify: {
     // Without a key, locally, a code is written to the log instead of being sent
     apiKey: get('NOTIFY_API_KEY', '', requiredInProduction),

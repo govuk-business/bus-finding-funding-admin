@@ -1,0 +1,148 @@
+import type { Lists, Scheme } from './types'
+
+/**
+ * Made-up schemes for FakeFundingData, like the example schemes the funding data API's own tests use. None is real.
+ * Each is a function, so that a test can change one without changing it for the next test.
+ */
+export const exampleSchemes = (): Scheme[] => [
+  {
+    id: 'example-growth-loan',
+    type: 'loan',
+    name: 'Example Growth Loan',
+    provider: 'Example Business Lender',
+    summary: 'Established businesses can borrow to grow, manage working capital, buy equipment or expand.',
+    url: 'https://www.example.com/growth-loan',
+    status: 'open',
+    amount: { min: 25001, max: 250000 },
+    checkedOn: '2026-09-09',
+    eligibility: ['Based in the UK', 'Trading for at least 2 years'],
+    purposes: ['grow-sales', 'equipment'],
+    businessStages: ['trading', 'established'],
+    supportSpeed: '1-to-3-months',
+  },
+  {
+    id: 'example-innovation-grant',
+    type: 'grant',
+    name: 'Example Innovation Grant',
+    provider: 'Example Innovation Agency',
+    summary: 'Grants for small businesses developing a new product, process or service.',
+    url: 'https://www.example.com/innovation-grant',
+    status: 'open',
+    amount: { min: 5000, max: 50000 },
+    checkedOn: '2026-10-01',
+    eligibility: ['A small or medium-sized business', 'Based in England'],
+    sectors: ['manufacturing', 'technology'],
+    purposes: ['research-innovation', 'new-product'],
+    areas: { countries: ['England'] },
+  },
+  {
+    id: 'example-seed-fund',
+    type: 'equity',
+    name: 'Example Seed Fund',
+    provider: 'Example Investors',
+    summary: 'Investment for start-ups in exchange for a share of the business.',
+    url: 'https://www.example.com/seed-fund',
+    status: 'closed-cyclical',
+    checkedOn: '2026-08-15',
+    eligibility: ['Trading for less than 3 years'],
+    purposes: ['start-business'],
+    businessStages: ['pre-start', 'first-year'],
+  },
+]
+
+const values = (...pairs: Array<[string, string]>) => pairs.map(([code, name]) => ({ code, name }))
+
+/**
+ * The allowed values, as the funding data API gives them (from its migration V2__add_list_values.sql). The areas are
+ * only the four countries: the API also has regions, counties and local authorities
+ */
+export const exampleLists = (): Lists => ({
+  fundingTypes: values(['loan', 'Loan'], ['grant', 'Grant'], ['equity', 'Equity investment']),
+  statuses: values(
+    ['open', 'Open'],
+    ['open-paused', 'Open, but paused'],
+    ['open-exhausted', 'Open, but the money has been used up'],
+    ['closed-cyclical', 'Closed until the next round'],
+    ['closed-permanent', 'Closed permanently'],
+    ['pre-launch', 'Not open yet'],
+  ),
+  sourceTypes: values(['flagship-national', 'Flagship national scheme'], ['council-signpost', 'Council signpost']),
+  sectors: values(
+    ['administrative-support', 'Administrative and Support Service Activities'],
+    ['advisory-financial', 'Advisory and Financial Services'],
+    ['agriculture', 'Agriculture, Forestry and Fishing'],
+    ['arts-leisure', 'Arts, Entertainment and Leisure'],
+    ['franchises', 'Business Franchises'],
+    ['construction', 'Construction'],
+    ['consumer-goods', 'Consumer Goods and Services'],
+    ['education', 'Education'],
+    ['energy-supply', 'Electricity, Gas, Steam and Air Conditioning Supply'],
+    ['engineering', 'Engineering'],
+    ['extractives', 'Extractives and Mining'],
+    ['financial-insurance', 'Financial and Insurance Services'],
+    ['haulage-logistics', 'Haulage and Logistics'],
+    ['health-social-care', 'Health and Social Care'],
+    ['hospitality', 'Hospitality, Accommodation and Food Service Activities'],
+    ['human-health', 'Human Health and Social Work Activities'],
+    ['life-sciences', 'Life Sciences'],
+    ['manufacturing', 'Manufacturing'],
+    ['mining-quarrying', 'Mining and Quarrying'],
+    ['online-retail', 'Online retail'],
+    ['plastics', 'Plastics Manufacturing'],
+    ['professional-scientific', 'Professional, Scientific and Technical Activities'],
+    ['real-estate', 'Real Estate Activities'],
+    ['specialist-engineering', 'Specialist Engineering, Infrastructure'],
+    ['technology', 'Technology'],
+    ['transport-storage', 'Transportation and Storage'],
+    ['utilities', 'Utilities'],
+    ['waste', 'Waste Management'],
+    ['wholesale-retail', 'Wholesale and Retail Trade'],
+    ['other', 'Other'],
+  ),
+  purposes: values(
+    ['digital-ai', 'Adopt digital technology or AI'],
+    ['research-innovation', 'Carry out research and innovation'],
+    ['new-product', 'Develop a new product or service'],
+    ['export', 'Enter new markets or export overseas'],
+    ['grow-sales', 'Grow sales'],
+    ['hire-staff', 'Hire staff'],
+    ['cash-flow', 'Improve cash flow'],
+    ['productivity', 'Improve productivity'],
+    ['equipment', 'Invest in equipment'],
+    ['premises', 'Move or expand premises'],
+    ['energy', 'Reduce energy costs or become more sustainable'],
+    ['start-business', 'Start a business'],
+    ['train-staff', 'Train staff and develop skills'],
+  ),
+  businessStages: values(
+    ['pre-start', 'Pre-start'],
+    ['first-year', 'First year of trading'],
+    ['trading', 'Trading'],
+    ['established', 'Established'],
+  ),
+  legalStructures: values(
+    ['limited-company', 'Limited company'],
+    ['sole-trader', 'Sole trader'],
+    ['partnership', 'Partnership'],
+    ['cic', 'Community interest company'],
+    ['charity', 'Charity'],
+  ),
+  spendTypes: values(
+    ['capital', 'Capital'],
+    ['revenue', 'Revenue'],
+    ['r-and-d', 'Research and development'],
+    ['training', 'Training'],
+  ),
+  supportSpeeds: values(
+    ['less-than-1-month', 'In less than 1 month'],
+    ['1-to-3-months', 'In 1 to 3 months'],
+    ['4-to-6-months', 'In 4 to 6 months'],
+    ['over-6-months', 'More than 6 months'],
+  ),
+  areas: [
+    { code: 'E92000001', name: 'England', level: 'country' },
+    { code: 'N92000002', name: 'Northern Ireland', level: 'country' },
+    { code: 'S92000003', name: 'Scotland', level: 'country' },
+    { code: 'W92000004', name: 'Wales', level: 'country' },
+  ],
+})

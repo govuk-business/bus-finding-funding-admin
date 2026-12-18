@@ -3,6 +3,7 @@ import request from 'supertest'
 import createApp from '../../app'
 import type { ApplicationInfo } from '../../applicationInfo'
 import config from '../../config'
+import FakeFundingData from '../../data/fundingData/fakeFundingData'
 import FakeNotify from '../../signIn/fakeNotify'
 import { StaffList, type Level, type StaffMember } from '../../signIn/staffList'
 
@@ -25,6 +26,7 @@ const originalConfig = structuredClone(config)
 export interface TestServices {
   staffList?: StaffList
   notify?: FakeNotify
+  fundingData?: FakeFundingData
 }
 
 /** The whole website, with the settings given. Call `resetConfig` after each test */
@@ -34,6 +36,7 @@ export function appWithAllRoutes(settings: Partial<typeof config> = {}, services
     applicationInfo,
     staffList: services.staffList ?? new StaffList(JSON.stringify(Object.values(testStaff))),
     notify: services.notify ?? new FakeNotify(),
+    fundingData: services.fundingData ?? new FakeFundingData(),
   })
 }
 

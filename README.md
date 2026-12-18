@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, and pages to check a funding workbook and load it. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, and pages to find a scheme and see its history. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -181,6 +181,14 @@ npm run lint-fix
 `openapi-typescript` is not one of this website's packages, because it does not yet work with TypeScript 6. It is only needed for this.
 
 The website's token is issued by the API's **Issue a token** workflow, for the client `funding-admin`, with a second person's approval. See [Issue a token for a client on Heroku](https://github.com/govuk-business/bus-finding-funding-api#issue-a-token-for-a-client-on-heroku) in the API's README. The workflow sets `FUNDING_API_URL` and `FUNDING_API_TOKEN` on the Heroku app.
+
+## Finding a scheme
+
+At `/schemes`, anyone signed in can find a scheme by part of its name or its ID. Every scheme is listed, open and closed, with its type, its status and where it came from. Up to 200 are listed at once.
+
+A scheme's page, `/schemes/:id`, shows what Find funding shows for it, where it came from, how it was found and its version. The labels and the way each value is written out are in `server/schemes/display.ts`, which the workbook check uses too.
+
+Its history, `/schemes/:id/history`, needs the change level, because it can hold the work email address of each person who made a change. It shows each version, newest first: when the change was made, through which service, by whom, and what changed. What the scheme said after each change can be opened under each version. The API on Heroku does not record who made each change, so the history says "Not recorded".
 
 ## Loading a workbook
 

@@ -2,7 +2,7 @@ import FakeFundingData from '../data/fundingData/fakeFundingData'
 import FundingDataError from '../data/fundingData/fundingDataError'
 import { exampleLists } from '../data/fundingData/exampleData'
 import type { Scheme, SchemeInSet } from '../data/fundingData/types'
-import { changesToSave, checkWorkbook, shown, today, WORKBOOK_ORIGIN } from './changes'
+import { changesToSave, checkWorkbook, today, WORKBOOK_ORIGIN } from './changes'
 import type { Conversion } from './convert'
 
 const lists = exampleLists()
@@ -278,38 +278,6 @@ describe('the set of changes that saves a workbook', () => {
 
     const saved = await fundingData.sendChangeSet(changeSet)
     expect(saved.counts).toEqual({ added: 1, changed: 0, closed: 1, unchanged: 1 })
-  })
-})
-
-describe('showing a value', () => {
-  it.each([
-    ['name', 'A name', ['A name']],
-    ['nextRound', undefined, ['None']],
-    ['nextRound', null, ['None']],
-    ['sectors', [], ['Any']],
-    ['businessStages', null, ['Any']],
-    ['areas', null, ['The whole of the UK']],
-    ['closesOn', null, ['No deadline']],
-    ['closesOn', '2027-03-31', ['31 March 2027']],
-    ['checkedOn', 'not a date', ['not a date']],
-    ['paidInArrears', true, ['Yes']],
-    ['premisesRequired', false, ['No']],
-    ['status', 'closed-cyclical', ['Closed until the next round']],
-    ['sectors', ['manufacturing', 'not-a-sector'], ['Manufacturing, not-a-sector']],
-    ['amount', { min: 1000, max: 25000 }, ['£1,000 to £25,000']],
-    ['amount', { max: 25000 }, ['Up to £25,000']],
-    ['amount', { min: 1000, max: null }, ['From £1,000']],
-    ['amount', {}, ['No limit']],
-    ['eligibility', ['Based in England', 'Trading'], ['Based in England', 'Trading']],
-    ['checkedBy', 'A Person', ['Not shown']],
-    ['checkedBy', null, ['None']],
-    [
-      'areas',
-      { countries: ['England'], regions: ['North West'], localAuthorities: ['E07000032', 'X1'] },
-      ['Countries: England', 'Regions: North West', 'Local authorities: Amber Valley, X1'],
-    ],
-  ])('shows %s %j as %j', (property, value, lines) => {
-    expect(shown(property, value, lists)).toEqual(lines)
   })
 })
 

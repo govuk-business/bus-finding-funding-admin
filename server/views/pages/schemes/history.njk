@@ -1,0 +1,74 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set pageTitle = "History of " + name %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: name, href: "/schemes/" + (id | urlencode) }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l app-break-anywhere">{{ id }}</span>
+      <h1 class="govuk-heading-l">History of {{ name }}</h1>
+
+      {% if versions | length > 1 %}
+        <p class="govuk-body">{{ versions | length }} versions, newest first.</p>
+      {% endif %}
+
+      {% for version in versions %}
+        <h2 class="govuk-heading-m">Version {{ version.version }}: {{ version.change }}</h2>
+
+        {% set aboutRows = [
+          { key: { text: "When" }, value: { text: version.when } },
+          { key: { text: "Through" }, value: { text: version.service } },
+          { key: { text: "By" }, value: { text: version.person } }
+        ] %}
+        {% if version.inASet %}
+          {% set aboutRows = (aboutRows.push({ key: { text: "How" }, value: { text: "As part of a set of changes, such as a workbook upload" } }), aboutRows) %}
+        {% endif %}
+        {{ govukSummaryList({ rows: aboutRows, classes: "govuk-summary-list--no-border" }) }}
+
+        {% if version.differences %}
+          {% if version.differences | length %}
+            <table class="govuk-table">
+              <caption class="govuk-table__caption govuk-table__caption--s">What changed</caption>
+              <thead class="govuk-table__head">
+                <tr class="govuk-table__row">
+                  <th scope="col" class="govuk-table__header">Item</th>
+                  <th scope="col" class="govuk-table__header">Before</th>
+                  <th scope="col" class="govuk-table__header">After</th>
+                </tr>
+              </thead>
+              <tbody class="govuk-table__body">
+                {% for difference in version.differences %}
+                  <tr class="govuk-table__row">
+                    <th scope="row" class="govuk-table__header">{{ difference.label }}</th>
+                    <td class="govuk-table__cell">{{ lines(difference.before) }}</td>
+                    <td class="govuk-table__cell">{{ lines(difference.after) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="govuk-body">Nothing that is shown changed.</p>
+          {% endif %}
+        {% endif %}
+
+        {% set wholeRows = [] %}
+        {% for row in version.rows %}
+          {% set wholeRows = (wholeRows.push({ key: { text: row.label }, value: { html: lines(row.lines) } }), wholeRows) %}
+        {% endfor %}
+        {{ govukDetails({
+          summaryText: "What the scheme said after this change",
+          html: govukSummaryList({ rows: wholeRows })
+        }) }}
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

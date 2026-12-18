@@ -1,0 +1,71 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{% set pageTitle = "Find a scheme" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l">Find a scheme</h1>
+
+      {% if example %}
+        {{ govukWarningText({ text: "These are made-up example schemes, not real ones." }) }}
+      {% endif %}
+
+      <form method="get" action="/schemes" novalidate>
+        {{ govukInput({
+            label: { text: "Search by name or ID", classes: "govuk-label--s" },
+            id: "q",
+            name: "q",
+            value: search,
+            type: "search",
+            spellcheck: false,
+            classes: "govuk-!-width-two-thirds"
+          }) }}
+        {{ govukButton({ text: "Search", classes: "govuk-button--secondary" }) }}
+      </form>
+
+      <p class="govuk-body" role="status">
+        {% if search %}
+          {{ count }} {{ "scheme matches" if count == 1 else "schemes match" }} &lsquo;{{ search }}&rsquo;.
+          <a class="govuk-link" href="/schemes">Show every scheme</a>
+        {% else %}
+          {{ count }} {{ "scheme" if count == 1 else "schemes" }}, open and closed.
+        {% endif %}
+      </p>
+
+      {% if tooMany %}
+        <p class="govuk-body">Only the first {{ schemes | length }} are shown. {{ "Search for something more particular" if search else "Search" }} to find the one you want.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if schemes | length %}
+    <table class="govuk-table">
+      <caption class="govuk-table__caption govuk-visually-hidden">Schemes</caption>
+      <thead class="govuk-table__head">
+        <tr class="govuk-table__row">
+          <th scope="col" class="govuk-table__header">Name</th>
+          <th scope="col" class="govuk-table__header">ID</th>
+          <th scope="col" class="govuk-table__header">Type</th>
+          <th scope="col" class="govuk-table__header">Status</th>
+          <th scope="col" class="govuk-table__header">Where it came from</th>
+        </tr>
+      </thead>
+      <tbody class="govuk-table__body">
+        {% for scheme in schemes %}
+          <tr class="govuk-table__row">
+            <td class="govuk-table__cell"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">{{ scheme.name }}</a></td>
+            <td class="govuk-table__cell app-break-anywhere">{{ scheme.id }}</td>
+            <td class="govuk-table__cell">{{ scheme.type }}</td>
+            <td class="govuk-table__cell">{{ scheme.status }}</td>
+            <td class="govuk-table__cell">{{ scheme.origin }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+{% endblock %}

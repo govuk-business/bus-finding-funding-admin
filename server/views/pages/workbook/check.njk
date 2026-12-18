@@ -7,13 +7,11 @@
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/radios/macro.njk" import govukRadios %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "../../partials/lines.njk" import lines %}
 
 {% set conversion = check.conversion %}
 {% set pageTitle = ("Error: " if saveError or refusedList else "") + "Check the changes" %}
 
-{% macro lines(values) %}
-  {% for value in values %}{{ value }}{% if not loop.last %}<br>{% endif %}{% endfor %}
-{% endmacro %}
 
 {% macro schemeTable(rows) %}
   <table class="govuk-table">

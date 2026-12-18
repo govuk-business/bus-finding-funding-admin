@@ -8,6 +8,8 @@
 
       <p>This website is being built.</p>
 
+      <p><a class="govuk-link" href="/schemes">Find a scheme</a> to see what it says and where it came from{{ ", and how it has changed" if user.level == "change" }}.</p>
+
       {% if user.level == "change" %}
         <p><a class="govuk-link" href="/workbook">Check a workbook</a> to see what it would change, then save it.</p>
       {% endif %}

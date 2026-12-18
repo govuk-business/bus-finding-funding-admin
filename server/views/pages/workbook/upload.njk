@@ -18,9 +18,9 @@
 
       <h1 class="govuk-heading-l">Check a workbook</h1>
 
-      <p class="govuk-body">Upload the funding workbook to see which schemes can be loaded and which cannot, with the reason for each.</p>
+      <p class="govuk-body">Upload the funding workbook to see what it would change in the published schemes, and which rows cannot be loaded, with the reason for each.</p>
 
-      <p class="govuk-body">Nothing is saved. The workbook is not kept.</p>
+      <p class="govuk-body">Nothing is saved until you have checked the changes and confirmed them. The file is not kept.</p>
 
       <form method="post" action="/workbook" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="_csrf" value="{{ csrfToken }}">

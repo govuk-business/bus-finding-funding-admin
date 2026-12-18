@@ -1,0 +1,39 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/panel/macro.njk" import govukPanel %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% set pageTitle = "Changes saved" if upload.state == "saved" else "Saving the changes" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if upload.state == "saved" %}
+        {{ govukPanel({ titleText: "Changes saved", text: upload.fileName }) }}
+
+        {{ govukSummaryList({
+          rows: [
+            { key: { text: "Schemes added" }, value: { text: upload.saved.added } },
+            { key: { text: "Schemes changed" }, value: { text: upload.saved.changed } },
+            { key: { text: "Schemes closed" }, value: { text: upload.saved.closed } },
+            { key: { text: "Schemes that stayed the same" }, value: { text: upload.saved.unchanged } }
+          ]
+        }) }}
+
+        <p class="govuk-body">Find funding shows the changes within 5 minutes.</p>
+
+        {% if upload.problems %}
+          <p class="govuk-body">Rows with a problem were not loaded.
+            <a class="govuk-link" href="/workbook/problems.txt" download>Download the list of problems (text file)</a>
+            to send to whoever keeps the workbook.
+          </p>
+        {% endif %}
+      {% else %}
+        <h1 class="govuk-heading-l">Saving the changes</h1>
+        <p class="govuk-body">The changes are being saved. <a class="govuk-link" href="/workbook/saved">Refresh this page</a> in a few seconds to see the result.</p>
+      {% endif %}
+
+      <p class="govuk-body"><a class="govuk-link" href="/workbook">Check another workbook</a></p>
+    </div>
+  </div>
+{% endblock %}

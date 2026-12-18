@@ -1,0 +1,233 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% set conversion = check.conversion %}
+{% set pageTitle = ("Error: " if saveError or refusedList else "") + "Check the changes" %}
+
+{% macro lines(values) %}
+  {% for value in values %}{{ value }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+{% endmacro %}
+
+{% macro schemeTable(rows) %}
+  <table class="govuk-table">
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        <th scope="col" class="govuk-table__header">Scheme</th>
+        <th scope="col" class="govuk-table__header">ID</th>
+        <th scope="col" class="govuk-table__header">Sheet</th>
+        <th scope="col" class="govuk-table__header govuk-table__header--numeric">Row</th>
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for row in rows %}
+        <tr class="govuk-table__row">
+          <td class="govuk-table__cell">{{ row.name }}</td>
+          <td class="govuk-table__cell">{{ row.id }}</td>
+          <td class="govuk-table__cell">{{ row.sheet }}</td>
+          <td class="govuk-table__cell govuk-table__cell--numeric">{{ row.row }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
+{% macro heldTable(schemes) %}
+  <table class="govuk-table">
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        <th scope="col" class="govuk-table__header">Scheme</th>
+        <th scope="col" class="govuk-table__header">ID</th>
+        <th scope="col" class="govuk-table__header">Status now</th>
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for scheme in schemes %}
+        <tr class="govuk-table__row">
+          <td class="govuk-table__cell">{{ scheme.name }}</td>
+          <td class="govuk-table__cell">{{ scheme.id }}</td>
+          <td class="govuk-table__cell">{{ scheme.status }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      {% if saveError %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: [{ text: saveError, href: "#save" }]
+        }) }}
+      {% elif refusedList %}
+        {{ govukErrorSummary({
+          titleText: "The changes were not saved",
+          descriptionText: "The funding data API refused them, for these reasons. Nothing was saved.",
+          errorList: refusedList
+        }) }}
+      {% elif upload.checkedAgain %}
+        {{ govukNotificationBanner({
+          titleText: "Important",
+          html: '<p class="govuk-notification-banner__heading">The published schemes changed after you checked the workbook, so nothing was saved.</p><p class="govuk-body">This is a new check. Look at the changes again before you save them.</p>'
+        }) }}
+      {% endif %}
+
+      <span class="govuk-caption-l">{{ upload.fileName }}</span>
+      <h1 class="govuk-heading-l">Check the changes</h1>
+
+      <p class="govuk-body">This is what loading the workbook would change in the published schemes. Nothing has been saved yet.</p>
+
+      {{ govukSummaryList({
+        classes: "govuk-!-width-two-thirds",
+        rows: [
+          { key: { text: "Rows read" }, value: { text: conversion.rowCount } },
+          { key: { text: "Schemes to add" }, value: { text: check.added | length } },
+          { key: { text: "Schemes to change" }, value: { text: check.changed | length } },
+          { key: { text: "Schemes that stay the same" }, value: { text: check.unchanged | length } },
+          { key: { text: "Rows with a problem" }, value: { text: conversion.rejected | length } },
+          { key: { text: "Schemes no longer in the workbook" }, value: { text: check.notInWorkbook | length } }
+        ]
+      }) }}
+
+      {% if check.added | length %}
+        <h2 class="govuk-heading-m">Schemes to add</h2>
+        {{ schemeTable(check.added) }}
+      {% endif %}
+
+      {% if check.changed | length %}
+        <h2 class="govuk-heading-m">Schemes to change</h2>
+        {% for scheme in check.changed %}
+          <h3 class="govuk-heading-s">
+            {{ scheme.name }}
+            <span class="govuk-caption-s">{{ scheme.id }}, {{ scheme.sheet }} row {{ scheme.row }}{% if scheme.closes %}. This closes the scheme{% endif %}</span>
+          </h3>
+          <table class="govuk-table">
+            <thead class="govuk-table__head">
+              <tr class="govuk-table__row">
+                <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">What changes</th>
+                <th scope="col" class="govuk-table__header">Now</th>
+                <th scope="col" class="govuk-table__header">After loading</th>
+              </tr>
+            </thead>
+            <tbody class="govuk-table__body">
+              {% for difference in scheme.differences %}
+                <tr class="govuk-table__row">
+                  <th scope="row" class="govuk-table__header">{{ difference.label }}</th>
+                  <td class="govuk-table__cell">{{ lines(difference.before) }}</td>
+                  <td class="govuk-table__cell">{{ lines(difference.after) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% endfor %}
+      {% endif %}
+
+      {% if conversion.rejected | length %}
+        <h2 class="govuk-heading-m">Rows with a problem</h2>
+
+        <p class="govuk-body">These rows are not loaded.
+          <a class="govuk-link" href="/workbook/problems.txt" download>Download the list of problems (text file)</a>
+          to send to whoever keeps the workbook.
+        </p>
+
+        <table class="govuk-table">
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Sheet</th>
+              <th scope="col" class="govuk-table__header govuk-table__header--numeric">Row</th>
+              <th scope="col" class="govuk-table__header">Scheme</th>
+              <th scope="col" class="govuk-table__header">Problems</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for row in conversion.rejected %}
+              <tr class="govuk-table__row">
+                <td class="govuk-table__cell">{{ row.sheet }}</td>
+                <td class="govuk-table__cell govuk-table__cell--numeric">{{ row.row }}</td>
+                <td class="govuk-table__cell">{{ row.id }}</td>
+                <td class="govuk-table__cell">
+                  {% if row.problems | length == 1 %}
+                    {{ row.problems[0] }}
+                  {% else %}
+                    <ul class="govuk-list govuk-list--bullet">
+                      {% for problem in row.problems %}<li>{{ problem }}</li>{% endfor %}
+                    </ul>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+
+      {% if check.heldWithProblems | length %}
+        <h2 class="govuk-heading-m">Published schemes whose rows have a problem</h2>
+        <p class="govuk-body">These came from the workbook before. Their rows now have a problem, so they stay as they are.</p>
+        {{ heldTable(check.heldWithProblems) }}
+      {% endif %}
+
+      {% if check.unchanged | length %}
+        {{ govukDetails({
+          summaryText: "Schemes that stay the same (" + (check.unchanged | length) + ")",
+          html: schemeTable(check.unchanged)
+        }) }}
+      {% endif %}
+
+      {% if conversion.ignoredColumns | length %}
+        <h2 class="govuk-heading-m">Columns that are not read</h2>
+        <p class="govuk-body">{{ conversion.ignoredColumns | join(", ") }}</p>
+      {% endif %}
+
+      <form method="post" action="/workbook/save" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="upload" value="{{ upload.id }}">
+
+        {% if check.notInWorkbook | length %}
+          <h2 class="govuk-heading-m">Schemes no longer in the workbook</h2>
+          <p class="govuk-body">These came from the workbook before, and are not in it now. They stay as they are unless you choose to close them.</p>
+
+          {% for scheme in check.notInWorkbook %}
+            {% set field = "close-" + loop.index0 %}
+            {% if scheme.canClose and canSave %}
+              {{ govukRadios({
+                name: field,
+                idPrefix: field,
+                classes: "govuk-radios--small",
+                fieldset: { legend: { text: scheme.name + " (" + scheme.id + ")", classes: "govuk-fieldset__legend--s" } },
+                hint: { text: "Status now: " + scheme.status },
+                value: choices[field] or "leave",
+                items: [
+                  { value: "leave", text: "Leave it as it is" },
+                  { value: "closed-cyclical", text: "Close it until the next round" },
+                  { value: "closed-permanent", text: "Close it for good" }
+                ]
+              }) }}
+            {% else %}
+              <p class="govuk-body"><strong>{{ scheme.name }}</strong> ({{ scheme.id }}). Status now: {{ scheme.status }}.</p>
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+
+        <h2 class="govuk-heading-m" id="save">Save the changes</h2>
+        {% if not canSave %}
+          {{ govukInsetText({ text: "No row in the workbook can be loaded, so nothing can be saved. Put the problems right and check the workbook again." }) }}
+        {% elif not changesSomething %}
+          {{ govukInsetText({ text: "Loading this workbook would change nothing." }) }}
+        {% else %}
+          <p class="govuk-body">The changes are saved together, or not at all. Find funding shows them within 5 minutes.</p>
+          {{ govukButton({ text: "Save the changes", preventDoubleClick: true }) }}
+        {% endif %}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="/workbook">Check another workbook</a></p>
+    </div>
+  </div>
+{% endblock %}

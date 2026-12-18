@@ -73,7 +73,7 @@ export default class FakeFundingData implements FundingData {
 
   constructor(schemes: Scheme[] = exampleSchemes()) {
     schemes.forEach(scheme => {
-      this.hold(published(scheme), { kind: 'workbook', reference: 'example-workbook' }, 'loaded')
+      this.hold(published(scheme), { kind: 'workbook', reference: 'one-platform-workbook' }, 'loaded')
     })
   }
 

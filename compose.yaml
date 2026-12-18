@@ -2,7 +2,9 @@
 #
 #   docker compose up --build
 #
-# Then go to http://localhost:3000. The password is "local".
+# Then go to http://localhost:3000. The settings are made up, so no sign-in code
+# can be sent unless NOTIFY_API_KEY and NOTIFY_SIGN_IN_TEMPLATE_ID are set in .env.
+# To try the pages, use npm run start:dev, which writes the code in the log.
 services:
   app:
     build:
@@ -13,7 +15,10 @@ services:
         GIT_BRANCH: ${GIT_BRANCH:-local}
     environment:
       ENVIRONMENT_NAME: Local
-      SITE_PASSWORD: local
+      SESSION_SECRET: local-only-not-a-secret
+      STAFF_LIST: '[{"ref":"local-change","email":"change@example.com","level":"change"}]'
+      NOTIFY_API_KEY: ${NOTIFY_API_KEY:-not-a-real-key-00000000-0000-0000-0000-000000000000-00000000-0000-0000-0000-000000000000}
+      NOTIFY_SIGN_IN_TEMPLATE_ID: ${NOTIFY_SIGN_IN_TEMPLATE_ID:-not-a-real-template}
       # There is no HTTPS on a laptop.
       HTTPS_ONLY: "false"
     ports:

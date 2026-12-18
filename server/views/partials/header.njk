@@ -13,5 +13,11 @@
         }) }}
       {% endif %}
     </div>
+    {% if user %}
+      <form method="post" action="/sign-out" class="app-header__sign-out">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <button type="submit" class="app-header__link app-header__button">Sign out</button>
+      </form>
+    {% endif %}
   </div>
 </header>

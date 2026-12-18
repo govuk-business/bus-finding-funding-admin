@@ -7,11 +7,11 @@ import setUpHealthChecks from './middleware/setUpHealthChecks'
 import setUpHttpsRedirect from './middleware/setUpHttpsRedirect'
 import setUpRequestLog from './middleware/setUpRequestLog'
 import setUpWebRequestParsing from './middleware/setUpRequestParsing'
-import setUpSitePassword from './middleware/setUpSitePassword'
 import setUpStaticResources from './middleware/setUpStaticResources'
 import setUpWebSecurity from './middleware/setUpWebSecurity'
 import routes from './routes'
 import type { Services } from './services'
+import setUpSignIn from './signIn/setUpSignIn'
 import nunjucksSetup from './utils/nunjucksSetup'
 
 export default function createApp(services: Services): express.Application {
@@ -31,7 +31,8 @@ export default function createApp(services: Services): express.Application {
   app.use(setUpHttpsRedirect())
   app.use(setUpStaticResources())
   app.use(setUpWebRequestParsing())
-  app.use(setUpSitePassword())
+  // Every route after this needs someone signed in. See server/signIn
+  app.use(setUpSignIn(services))
 
   app.use(routes(services))
 

@@ -34,9 +34,11 @@ A test sits beside the file it tests, with `.test.ts` at the end of its name.
 1. Add its route in `server/routes`, and its view in `server/views/pages`. Extend `partials/layout.njk`, and set `pageTitle`.
 2. Use a GOV.UK Frontend component if there is one, then an MoJ Frontend one. Write your own styles last.
 3. Give a route its whole address, such as `/schemes/:id/history`. The log shows only the route's own address, so a router mounted at part of an address would lose that part.
-4. Test it through the whole website, with `appWithAllRoutes`.
+4. Start the route with `needs('view')` or `needs('change')`, to say which level it needs. A test fails if a route does not. The level is checked on the server, so hiding a link or a button is never the only check.
+5. A form needs `<input type="hidden" name="_csrf" value="{{ csrfToken }}">`, or it is refused.
+6. Test it through the whole website, with `signedInAs('view')` or `signedInAs('change')` from `server/routes/testutils/appSetup.ts`.
 
-Every page needs the password unless its route is set up before `setUpSitePassword` in `server/app.ts`. Only health checks, files and `robots.txt` are.
+Every page needs someone signed in unless its route is set up before `setUpSignIn` in `server/app.ts`. Only health checks, files, `robots.txt` and the sign-in pages are. Keep sign-in in `server/signIn`: pages ask only `res.locals.user` who the person is, so that a sign-in service can replace it on AWS.
 
 ## Rules that protect people
 

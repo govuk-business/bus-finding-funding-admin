@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, a password, and everything a page needs. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, and everything a page needs. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It will read and change schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and hold no data of its own.
 
@@ -20,7 +20,7 @@ What is different, and why:
 
 | HMPPS template | Here |
 | -------------- | ---- |
-| Sign-in with HMPPS Auth, with sessions, protection for forms (CSRF) and Redis | One shared password for now. Sign-in with a code sent by email comes next, with sessions and protection for forms ([FF-241](https://gov-uk.atlassian.net/browse/FF-241)) |
+| Sign-in with HMPPS Auth, with sessions, protection for forms (CSRF) and Redis | Sign-in with a code sent by email, as decided in [application ADR-009](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6139183105). Sessions are kept in memory, not Redis, because one copy of the website runs. Forms are protected in the same way as the template. See [Signing in](#signing-in) |
 | Audit events and Azure Application Insights | Left out. They are HMPPS services |
 | Logs as plain text, with the address and the error message | Logs as JSON, without anything a person typed. See [Logs](#logs) |
 | Playwright tests in a browser | To be added with the first page that has a form |
@@ -38,6 +38,8 @@ npm run start:dev
 
 Then go to http://localhost:3000. The website restarts when you save a file. To run it beside Find funding, which uses the same port, use `PORT=3001 npm run start:dev`.
 
+To sign in, use `change@example.com` or `view@example.com`. No email is sent from a laptop: the code is written in the website's log instead.
+
 To change a setting, copy `.env.example` to `.env`.
 
 ### Run it in Docker
@@ -46,7 +48,7 @@ To change a setting, copy `.env.example` to `.env`.
 docker compose up --build
 ```
 
-This builds and runs the same image as Heroku. The password is `local`.
+This builds and runs the same image as Heroku, with made-up settings. It cannot send a sign-in code unless you set `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` in `.env`, so use `npm run start:dev` to try the pages.
 
 ## Checks
 
@@ -67,7 +69,10 @@ The last column says where each will come from on Kubernetes, so that the move f
 
 | Setting | Needed | What it does | On Kubernetes |
 | ------- | ------ | ------------ | ------------- |
-| `SITE_PASSWORD` | Yes | The shared password, until staff can sign in. Keep it secret | Secret |
+| `SESSION_SECRET` | Yes | Signs the session cookie, and makes the fingerprint of each sign-in code. A long random value. Changing it signs everyone out | Secret |
+| `STAFF_LIST` | Yes | Who can sign in, and at which level. See [Who can sign in](#who-can-sign-in). It holds email addresses, so it is personal data | Secret |
+| `NOTIFY_API_KEY` | Yes | A GOV.UK Notify API key, to send sign-in codes. On a laptop without one, the code is written in the log | Secret |
+| `NOTIFY_SIGN_IN_TEMPLATE_ID` | Yes | The ID of the Notify template for the sign-in email. See [The sign-in email](#the-sign-in-email) | Value |
 | `BUILD_NUMBER`, `GIT_REF`, `GIT_BRANCH` | Yes | What was deployed. The container image sets them when it is built | In the image |
 | `NODE_ENV` | | `production` when it is deployed. The container image sets it | In the image |
 | `ENVIRONMENT_NAME` | | The name shown in a tag beside the title, such as `Prototype`. Nothing is shown without it | Value for each environment |
@@ -86,7 +91,7 @@ Use the same name for a setting as the funding data API, if it has one that mean
 | `/health` | The website and the services it needs are working, and the commit that was deployed |
 | `/info` | What was deployed |
 
-None needs the password. All answer plain HTTP, which is what Kubernetes sends.
+None needs anyone to sign in. All answer plain HTTP, which is what Kubernetes sends.
 
 ## Logs
 
@@ -94,8 +99,62 @@ When it is deployed, the website writes one JSON object to a line, in the [Elast
 
 - There is one line for each request, with its identifier, method, page, status and how long it took. Files and health checks are only logged when they fail.
 - The identifier comes from the `X-Request-Id` header, or is made up. It is on every line logged during the request, and is sent back in the response.
-- These are never logged: the address as sent, the query string, anything a person typed or uploaded, a password, and an IP address.
+- These are never logged: the address as sent, the query string, anything a person typed or uploaded, an email address, a sign-in code, and an IP address. The one exception is a laptop with no Notify key, where the code is written in the log so that you can sign in.
+- Signing in, a wrong code and signing out are logged with the person's reference from `STAFF_LIST`, as `user.id`.
 - The message of an error is left out, because it can quote what a person typed. To have a message logged, throw a `LoggableError`, with a message that holds nothing a person typed.
+
+## Signing in
+
+Staff sign in with a code sent to their work email address, as decided in [application ADR-009](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6139183105). All of it is in `server/signIn`. Pages only ask `res.locals.user` for the person's reference and level, so that a sign-in service can replace this folder on AWS.
+
+- A person enters their address. If it is on the list, a 6-digit code is sent by GOV.UK Notify. The page says the same thing, as quickly, whether or not it is.
+- The code works once, for 10 minutes, and only in the browser that asked for it. After five wrong tries, a new code is needed. An address can be sent 3 codes in 15 minutes, and one visitor can ask for 10.
+- Only a fingerprint of the code is kept. Codes, sessions and limits are kept in memory, so everyone signs in again when the website restarts. Each holds at most 10,000 entries, forgetting the oldest first, so that visitors who never sign in cannot fill the memory. A visitor only gets a session when they are shown the sign-in form.
+- The page to go back to after signing in is carried in the address, and must be a page on this website.
+- A sign-in lasts 8 hours, however busy the person is. **Sign out** is a button in the header of every page. It is a form, so that another website cannot sign a person out.
+- Every page except the health checks, files and the sign-in pages needs someone signed in. Every route also says which level it needs, with `needs('view')` or `needs('change')`, and a test fails if one does not.
+- Every form carries a token that only the person's session knows, so that another website cannot send it in their name.
+
+### Who can sign in
+
+There are two levels:
+
+- **view**: see the schemes as they are published.
+- **change**: the same, and upload a workbook, save changes and see the history of a scheme.
+
+The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person: a short reference that is logged instead of the address, the address, and the level. For example, with made-up people:
+
+```json
+[
+  { "ref": "lta", "email": "first.person@example.gov.uk", "level": "change" },
+  { "ref": "team-1", "email": "second.person@example.gov.uk", "level": "view" }
+]
+```
+
+A reference is up to 30 lower-case letters, numbers and hyphens. The website does not start if the list is missing or cannot be read, and the log says which entry is wrong without quoting it.
+
+The addresses are personal data. Never put the list in this repository, a pull request, a ticket, a chat or a log. The Lead Technical Architect looks after it until the owner of the funding data is agreed.
+
+To add someone, change their level or take them off:
+
+1. In the Heroku dashboard, open the app `finding-funding-curation`, then **Settings > Config Vars**, and edit `STAFF_LIST`. Keep each person's reference the same when changing their level.
+2. While the Notify service is in trial mode, it only sends to its team and its guest list. Add a new person's address to the guest list under **Settings > Guest list** in Notify, and take it off when they leave the list here.
+
+Saving a setting restarts the website, so the change applies at once and everyone signs in again.
+
+### The sign-in email
+
+The Notify template needs one placeholder, `((code))`. The text is:
+
+> Subject: Your sign-in code for the Funding admin
+>
+> Your code is ((code))
+>
+> It works for 10 minutes, in the browser where you asked for it.
+>
+> If you did not ask for a code, you do not need to do anything.
+
+Put the template's ID in `NOTIFY_SIGN_IN_TEMPLATE_ID`.
 
 ## Deploy to Heroku
 
@@ -110,7 +169,7 @@ To deploy again without a code change, run the **Test and deploy** workflow by h
 This only needs doing once, by someone with access to the Heroku app and admin access to this repository.
 
 1. Set the app to run container images: `heroku stack:set container -a finding-funding-curation`.
-2. Under **Settings > Config Vars**, set `SITE_PASSWORD` to a long random value, and `ENVIRONMENT_NAME` to `Prototype`. Remove any other settings, because a setting there replaces the one in the image. The demonstration's settings were removed when the app was reused.
+2. Under **Settings > Config Vars**, set `SESSION_SECRET` to a long random value, `STAFF_LIST`, `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` as described in [Signing in](#signing-in), and `ENVIRONMENT_NAME` to `Prototype`. Remove any other settings, because a setting there replaces the one in the image. The demonstration's settings were removed when the app was reused.
 3. Check that `heroku ps -a finding-funding-curation` shows one `web` process and nothing else.
 4. In this repository, under **Settings > Environments > heroku**, add a Heroku API key that can deploy the app as a secret called `HEROKU_API_KEY`. The environment is limited to the `main` branch.
 

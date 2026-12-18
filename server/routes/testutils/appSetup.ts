@@ -1,7 +1,10 @@
 import type { Application } from 'express'
+import request from 'supertest'
 import createApp from '../../app'
 import type { ApplicationInfo } from '../../applicationInfo'
 import config from '../../config'
+import FakeNotify from '../../signIn/fakeNotify'
+import { StaffList, type Level, type StaffMember } from '../../signIn/staffList'
 
 const applicationInfo: ApplicationInfo = {
   applicationName: 'bus-finding-funding-admin',
@@ -11,14 +14,88 @@ const applicationInfo: ApplicationInfo = {
   productId: 'finding-funding',
 }
 
-const originalConfig = { ...config }
+/** Made-up people. Never put a real address in a test */
+export const testStaff: Record<Level, StaffMember> = {
+  change: { ref: 'test-change', email: 'change.person@example.com', level: 'change' },
+  view: { ref: 'test-view', email: 'view.person@example.com', level: 'view' },
+}
+
+const originalConfig = structuredClone(config)
+
+export interface TestServices {
+  staffList?: StaffList
+  notify?: FakeNotify
+}
 
 /** The whole website, with the settings given. Call `resetConfig` after each test */
-export function appWithAllRoutes(settings: Partial<typeof config> = {}): Application {
-  Object.assign(config, originalConfig, settings)
-  return createApp({ applicationInfo })
+export function appWithAllRoutes(settings: Partial<typeof config> = {}, services: TestServices = {}): Application {
+  Object.assign(config, structuredClone(originalConfig), settings)
+  return createApp({
+    applicationInfo,
+    staffList: services.staffList ?? new StaffList(JSON.stringify(Object.values(testStaff))),
+    notify: services.notify ?? new FakeNotify(),
+  })
 }
 
 export function resetConfig(): void {
-  Object.assign(config, originalConfig)
+  Object.assign(config, structuredClone(originalConfig))
+}
+
+/** The token a form on the page must send back */
+export function csrfTokenIn(html: string): string {
+  const token = /name="_csrf" value="([^"]+)"/.exec(html)?.[1]
+  if (!token) {
+    throw new Error('The page has no form token')
+  }
+  return token
+}
+
+/** Asks for a code for the address, in the browser given. Returns the code sent, if one was */
+export async function askForCode(
+  agent: ReturnType<typeof request.agent>,
+  notify: FakeNotify,
+  email: string,
+  signInPage = '/sign-in',
+) {
+  const page = await agent.get(signInPage).expect(200)
+  const returnUrl = /name="returnUrl" value="([^"]*)"/.exec(page.text)?.[1]?.replace(/&amp;/g, '&')
+  const before = notify.sent.length
+  await agent
+    .post('/sign-in')
+    .type('form')
+    .send({ _csrf: csrfTokenIn(page.text), email, returnUrl })
+    .expect(302)
+    .expect('Location', '/sign-in/code')
+  return notify.sent.length > before ? notify.lastCode() : undefined
+}
+
+/** Sends the code from the code page, in the browser given */
+export async function enterCode(agent: ReturnType<typeof request.agent>, code: string) {
+  const page = await agent.get('/sign-in/code').expect(200)
+  return agent
+    .post('/sign-in/code')
+    .type('form')
+    .send({ _csrf: csrfTokenIn(page.text), code })
+}
+
+/** Signs out with the button in the header of the page given */
+export async function signOut(agent: ReturnType<typeof request.agent>, from = '/') {
+  const page = await agent.get(from).expect(200)
+  return agent
+    .post('/sign-out')
+    .type('form')
+    .send({ _csrf: csrfTokenIn(page.text) })
+}
+
+/** A browser signed in as a made-up person with the level given, and the website it is signed in to */
+export async function signedInAs(level: Level, settings: Partial<typeof config> = {}, services: TestServices = {}) {
+  const notify = services.notify ?? new FakeNotify()
+  const app = appWithAllRoutes(settings, { ...services, notify })
+  const agent = request.agent(app)
+  const code = await askForCode(agent, notify, testStaff[level].email)
+  const res = await enterCode(agent, code!)
+  if (res.status !== 302) {
+    throw new Error(`Signing in gave ${res.status}`)
+  }
+  return { app, agent, notify }
 }

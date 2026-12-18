@@ -1,0 +1,47 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+
+{% set pageTitle = ("Error: " if emailError else "") + "Sign in" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if emailError %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: [{ text: emailError, href: "#email" }]
+        }) }}
+      {% elif codeExpired %}
+        {{ govukNotificationBanner({ text: "That code has stopped working. Ask for a new one." }) }}
+      {% elif signedOut %}
+        {{ govukNotificationBanner({ text: "You have signed out.", type: "success" }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l">Sign in</h1>
+
+      <p class="govuk-body">This website is for staff who look after the funding schemes. We will send a code to your work email address.</p>
+
+      <form method="post" action="/sign-in" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="returnUrl" value="{{ returnUrl }}">
+
+        {{ govukInput({
+          label: { text: "Work email address", classes: "govuk-label--s" },
+          id: "email",
+          name: "email",
+          type: "email",
+          autocomplete: "email",
+          spellcheck: false,
+          value: email,
+          errorMessage: { text: emailError } if emailError else false
+        }) }}
+
+        {{ govukButton({ text: "Send the code" }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

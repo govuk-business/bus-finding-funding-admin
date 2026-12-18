@@ -13,7 +13,14 @@ export type TestCell =
   | { at: string; text: string }
   | { emptyAt: string }
 
-const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/** Text made safe for XML, both between tags and in an attribute */
+const escape = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
 
 function cellXml(cell: TestCell, reference: string): string {
   if (cell === null) return ''

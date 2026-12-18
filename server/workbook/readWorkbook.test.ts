@@ -163,4 +163,12 @@ describe('reading a workbook', () => {
       checkSpan('<worksheet><sheetData><row r="2000"><c r="XFD2000" s="1"/></row></sheetData></worksheet>'),
     ).not.toThrow()
   })
+
+  it('reads sheet names and text with quotation marks and other XML characters', async () => {
+    const file = makeWorkbook({ ...empty, 'Notes "<&>\'': [['a']], Loans: [['scheme_id'], ['Tom\'s "loan" <&>']] })
+
+    const { rows } = await readWorkbook(file)
+
+    expect(rows).toEqual([{ sheet: 'Loans', row: 2, values: { scheme_id: 'Tom\'s "loan" <&>' } }])
+  })
 })

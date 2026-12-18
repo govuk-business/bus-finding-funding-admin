@@ -33,8 +33,10 @@ export class StaffList {
     let entries: unknown
     try {
       entries = JSON.parse(setting)
-    } catch {
-      throw new Error('STAFF_LIST is not valid JSON. See "Who can sign in" in README.md')
+    } catch (error) {
+      throw new Error(
+        `STAFF_LIST is not valid JSON${StaffList.where(setting, error)}. See "Who can sign in" in README.md`,
+      )
     }
     if (!Array.isArray(entries) || entries.length === 0) {
       throw new Error('STAFF_LIST must be a list with at least one person in it')
@@ -47,6 +49,33 @@ export class StaffList {
       this.byEmail.set(member.email, member)
       this.byRef.set(member.ref, member)
     })
+  }
+
+  /**
+   * Where the JSON goes wrong, to help whoever set it. JSON.parse's own message is not used, because it can quote part of
+   * the list. The line and column are given only when JSON.parse gives them. A character is named only if it is one of
+   * the few that JSON is built from, or a curly quote, so nothing from an address can be shown
+   */
+  private static where(setting: string, error: unknown): string {
+    const message = error instanceof Error ? error.message : ''
+    if (/end of JSON input/i.test(message)) {
+      return ': it ends too soon'
+    }
+    const place = /at position (\d+) \(line (\d+) column (\d+)\)$/.exec(message)
+    const at = place ? Number(place[1]) : -1
+    if (at >= setting.trimEnd().length) {
+      return ': it ends too soon'
+    }
+    const character = at >= 0 ? setting[at] : /^Unexpected token '(.)'/u.exec(message)?.[1]
+    const curly = character !== undefined && '\u2018\u2019\u201c\u201d'.includes(character)
+    const named = character !== undefined && (curly || '{}[],:"'.includes(character))
+    const parts = [
+      place ? ` at line ${place[2]}, column ${place[3]}` : '',
+      named ? `, where there is ${JSON.stringify(character)}` : '',
+      character === '{' ? '. There may be a comma missing between two entries' : '',
+      curly ? '. Use straight quotes, not curly ones' : '',
+    ]
+    return parts.join('')
   }
 
   private static read(entry: unknown, index: number): StaffMember {

@@ -25,6 +25,27 @@ describe('the list of staff', () => {
     expect(() => new StaffList(setting)).toThrow(problem)
   })
 
+  it.each([
+    [
+      `[${JSON.stringify(person)}${JSON.stringify(person)}]`,
+      ' at line 1, column 67, where there is "{". There may be a comma missing between two entries.',
+    ],
+    [
+      `[\n  ${JSON.stringify(person)},\n  ${JSON.stringify(person)}\n  ${JSON.stringify(person)}\n]`,
+      ' at line 4, column 3, where there is "{". There may be a comma missing',
+    ],
+    ['[{\u201cref\u201d: "p-1"}]', ', where there is "\u201c". Use straight quotes, not curly ones.'],
+    ['[{"ref": "p-1", "email": first.person@example.com}]', 'STAFF_LIST is not valid JSON. See'],
+    [`[{"ref": "p-1", "email": "o'brien@example.com"},, {}]`, ', where there is ",".'],
+    ['[{"ref": "p-1"', 'it ends too soon'],
+    ['[', 'it ends too soon'],
+  ])('says where the JSON goes wrong in %s, without quoting it', (setting, where) => {
+    expect(() => new StaffList(setting)).toThrow(where)
+    expect(() => new StaffList(setting)).toThrow(
+      expect.objectContaining({ message: expect.not.stringMatching(/@|first|brien|'/) }),
+    )
+  })
+
   it('never quotes an address in a message', () => {
     const bad = JSON.stringify([person, { ...person, level: 'admin', ref: 'p-2' }])
 

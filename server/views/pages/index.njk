@@ -6,19 +6,13 @@
 
       <h1 class="govuk-heading-l">Funding admin</h1>
 
-      <p>This website is being built.</p>
+      <p class="govuk-body">Find and update the funding schemes that Find funding shows to businesses.</p>
 
-      <p><a class="govuk-link" href="/schemes">Find a scheme</a> to see what it says and where it came from{{ ", and how it has changed" if user.level == "change" }}.</p>
-
-      {% if user.level == "change" %}
-        <p><a class="govuk-link" href="/workbook">Check a workbook</a> to see what it would change, then save it.</p>
-      {% endif %}
-
-      <p>You will be able to use it to:</p>
-
-      <ul class="govuk-list govuk-list--bullet">
-        <li>upload a workbook of funding schemes, check what it would change, and save it</li>
-        <li>add, change or close one scheme</li>
+      <ul class="govuk-list govuk-list--spaced">
+        <li><a class="govuk-link" href="/schemes">Find a scheme</a> to see what it says and where it came from{{ ". You can see how it has changed, change it, close it, or add a new one" if user.level == "change" }}.</li>
+        {% if user.level == "change" %}
+          <li><a class="govuk-link" href="/workbook">Check a workbook</a> to see what it would change, then save it.</li>
+        {% endif %}
       </ul>
 
     </div>

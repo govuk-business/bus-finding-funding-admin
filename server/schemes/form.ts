@@ -1,5 +1,5 @@
 import type { Problem } from '../data/fundingData/fundingDataError'
-import type { ChangedScheme, Lists, Scheme } from '../data/fundingData/types'
+import type { ChangedScheme, Lists, NewScheme, Scheme } from '../data/fundingData/types'
 import { LABELS } from './display'
 
 /**
@@ -346,14 +346,16 @@ export interface FromForm {
 /**
  * The scheme as the person left the form, built on the scheme as it was read so that nothing the form does not show is
  * lost. `given` is what the form was filled with: a property whose fields are as they were keeps its value as it was
- * held. How it was found is sent only if it changed, because the API keeps it when it is left out
+ * held. How it was found is sent only if it changed, because the API keeps it when it is left out.
+ *
+ * For a new scheme there is nothing as it was, so `given` is left out and every field is read
  */
-export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues, lists: Lists): FromForm {
+export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues | undefined, lists: Lists): FromForm {
   const errors: FieldError[] = []
   const changed: Record<string, unknown> = structuredClone(scheme) as unknown as Record<string, unknown>
 
   fieldsFor(scheme.type).forEach(field => {
-    if (same(sent, given, namesOf(field))) {
+    if (given && same(sent, given, namesOf(field))) {
       return
     }
     const parsed = fieldFrom(field, sent, lists)
@@ -361,12 +363,12 @@ export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues, li
     else changed[field.property] = parsed.value
   })
 
-  if (!same(sent, given, ['countries', 'regions', 'localAuthorities'])) {
+  if (!given || !same(sent, given, ['countries', 'regions', 'localAuthorities'])) {
     const areas = areasFrom(sent, lists)
     if (areas.error) errors.push(areas.error)
     else changed.areas = areas.value
   }
-  if (!same(sent, given, ['amountMin', 'amountMax'])) {
+  if (!given || !same(sent, given, ['amountMin', 'amountMax'])) {
     const amount = amountFrom(sent)
     errors.push(...amount.errors)
     if (!amount.errors.length) changed.amount = amount.value
@@ -413,6 +415,46 @@ export function forPage(values: FormValues): FormValues {
   return shown
 }
 
+/** An ID as the API takes it: lower case letters and numbers, joined by hyphens or underscores */
+const ID = /^[a-z0-9]+([_-][a-z0-9]+)*$/
+const LONGEST_ID = 100
+
+export interface FromNewForm {
+  scheme?: NewScheme
+  errors: FieldError[]
+}
+
+/**
+ * A new scheme from the form that adds one. Its ID and type come first, because the type decides which details it can
+ * have. Details for other types are not kept. A scheme added here is entered by hand
+ */
+export function newSchemeFrom(sent: FormValues, lists: Lists): FromNewForm {
+  const errors: FieldError[] = []
+  const id = one(sent.id).trim()
+  const type = one(sent.type).trim()
+  if (!id) {
+    errors.push({ href: '#id', text: 'Enter an ID for the scheme' })
+  } else if (id === 'new') {
+    errors.push({
+      href: '#id',
+      text: 'The ID cannot be "new", because that is the address of this page. Choose another',
+    })
+  } else if (id.length > LONGEST_ID || !ID.test(id)) {
+    errors.push({
+      href: '#id',
+      text: `The ID must be lower case letters and numbers, joined by hyphens or underscores, and at most ${LONGEST_ID} characters`,
+    })
+  }
+  if (!lists.fundingTypes.some(item => item.code === type)) {
+    errors.push({ href: '#type', text: 'Choose whether it is a loan, a grant or equity investment' })
+  }
+  const base = { id, type } as unknown as Scheme
+  const { scheme, errors: fieldErrorsFound } = fromForm(sent, base, undefined, lists)
+  errors.push(...fieldErrorsFound)
+  if (errors.length || !scheme) return { errors }
+  return { scheme: { ...(scheme as unknown as NewScheme), origin: { kind: 'entered-by-hand' } }, errors }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The API's problems, against the fields
 
@@ -420,7 +462,7 @@ const DATES = new Set(FIELDS.filter(field => field.kind === 'date').map(field =>
 const IN_FORM = new Set(FIELDS.map(field => field.property))
 
 /** The field on the page that a problem the API found is about, such as amountMin for "amount.min" */
-function hrefFor(field: string | undefined): string | undefined {
+function hrefFor(field: string | undefined, adding: boolean): string | undefined {
   if (!field) return undefined
   const [first, second] = field.split('.')
   if (first === 'amount') return second === 'max' ? '#amountMax' : '#amountMin'
@@ -428,6 +470,8 @@ function hrefFor(field: string | undefined): string | undefined {
     return second === 'countries' || second === 'regions' ? `#${second}` : '#localAuthorities'
   }
   if (DATES.has(first)) return `#${first}-day`
+  // Only on the page that adds a scheme
+  if (first === 'id' || first === 'type') return adding ? `#${first}` : undefined
   return IN_FORM.has(first) ? `#${first}` : undefined
 }
 
@@ -435,11 +479,11 @@ function hrefFor(field: string | undefined): string | undefined {
  * The problems the API found, each against the field it is about where there is one. A problem that is about no field
  * on the page, such as one about the whole scheme, is given with no link
  */
-export function fieldErrors(problems: Problem[]): { errors: FieldError[]; others: string[] } {
+export function fieldErrors(problems: Problem[], adding = false): { errors: FieldError[]; others: string[] } {
   const errors: FieldError[] = []
   const others: string[] = []
   problems.forEach(problem => {
-    const href = hrefFor(problem.field)
+    const href = hrefFor(problem.field, adding)
     if (href) {
       const label = problem.field ? labelFor(problem.field) : ''
       errors.push({ href, text: label ? `${label}: ${problem.message}` : problem.message })
@@ -453,7 +497,7 @@ export function fieldErrors(problems: Problem[]): { errors: FieldError[]; others
 /** A label for a problem's field, such as "Amount" for "amount.min" */
 function labelFor(field: string): string {
   const [first] = field.split('.')
-  return labelOf(first)
+  return first === 'id' ? 'ID' : labelOf(first)
 }
 
 /** The errors by field ID, for each field on the page to show its own */

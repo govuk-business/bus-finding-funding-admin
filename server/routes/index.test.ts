@@ -12,7 +12,7 @@ describe('GET /', () => {
     const res = await agent.get('/').expect(200).expect('Content-Type', /html/)
 
     expect(res.text).toContain('<h1 class="govuk-heading-l">Funding admin</h1>')
-    expect(res.text).toContain('This website is being built.')
+    expect(res.text).toContain('Find and update the funding schemes that Find funding shows to businesses.')
     expect(res.text).toContain('action="/sign-out"')
   })
 

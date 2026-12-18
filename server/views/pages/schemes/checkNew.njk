@@ -1,0 +1,45 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set pageTitle = "Check the new scheme" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Back", href: "/schemes/new?from=check" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l app-break-anywhere">{{ id }}</span>
+      <h1 class="govuk-heading-l">Check the new scheme</h1>
+
+      {% set schemeRows = [
+        { key: { text: "ID" }, value: { text: id } },
+        { key: { text: "Type of funding" }, value: { text: type } },
+        { key: { text: "Where it came from" }, value: { text: "Entered by hand" } },
+        { key: { text: "How it was found" }, value: { text: sourceType } }
+      ] %}
+      {% for row in rows %}
+        {% if row.label != "Type" %}
+          {% set schemeRows = (schemeRows.push({ key: { text: row.label }, value: { html: lines(row.lines) } }), schemeRows) %}
+        {% endif %}
+      {% endfor %}
+      {{ govukSummaryList({ rows: schemeRows }) }}
+
+      <p class="govuk-body">Nothing is saved until you add the scheme. Find funding shows it within 5 minutes.</p>
+
+      <form method="post" action="/schemes/new/save" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="check" value="{{ checkId }}">
+        {{ govukButton({ text: "Add the scheme", preventDoubleClick: true }) }}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="/schemes/new?from=check">Change something</a></p>
+      <p class="govuk-body"><a class="govuk-link" href="/schemes">Cancel</a></p>
+    </div>
+  </div>
+{% endblock %}

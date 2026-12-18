@@ -70,9 +70,12 @@ export default function schemeRoutes({ fundingData }: Services): Router {
     // Said once, on the page shown after the change is saved
     const saved = req.session.schemeSaved === id
     if (saved) delete req.session.schemeSaved
+    const added = req.session.schemeAdded === id
+    if (added) delete req.session.schemeAdded
     res.render('pages/schemes/scheme', {
       scheme,
       saved,
+      added,
       closed: scheme.status === 'closed-cyclical' || scheme.status === 'closed-permanent',
       version: held.version,
       origin: originShown(origin?.origin),

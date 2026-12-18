@@ -1,5 +1,5 @@
 import { exampleLists, exampleSchemes } from '../data/fundingData/exampleData'
-import { errorsByField, fieldErrors, fromForm, toForm, type FormValues } from './form'
+import { errorsByField, fieldErrors, fromForm, newSchemeFrom, toForm, type FormValues } from './form'
 
 const lists = exampleLists()
 const [loan, grant] = exampleSchemes()
@@ -123,9 +123,71 @@ describe('the API’s problems on the form', () => {
       { href: '#replacedBy', text: 'Replaced by: is not a scheme' },
     ])
     expect(others).toEqual(['origin: cannot change', 'Something else'])
+    expect(fieldErrors([{ field: 'id', code: 'pattern', message: 'is not allowed' }]).others).toEqual([
+      'id: is not allowed',
+    ])
+    expect(fieldErrors([{ field: 'id', code: 'pattern', message: 'is not allowed' }], true).errors).toEqual([
+      { href: '#id', text: 'ID: is not allowed' },
+    ])
+    expect(fieldErrors([{ field: 'type', code: 'list', message: 'is not a type' }], true).errors).toEqual([
+      { href: '#type', text: 'Type: is not a type' },
+    ])
     expect(errorsByField(errors)).toMatchObject({
       checkedOn: 'Checked on: is not a date',
       amountMin: 'Amount: is too large',
     })
   })
+})
+
+describe('the form that adds a scheme', () => {
+  const needed = {
+    id: 'a_new_loan',
+    type: 'loan',
+    name: 'A new loan',
+    provider: 'A lender',
+    summary: 'Money to borrow.',
+    url: 'https://www.example.com/loan',
+    status: 'open',
+    'checkedOn-day': '1',
+    'checkedOn-month': '12',
+    'checkedOn-year': '2026',
+    eligibility: 'Trading',
+  }
+
+  it('builds a scheme entered by hand, with only the details for its type', () => {
+    const { scheme, errors } = newSchemeFrom({ ...needed, interestRate: '5%', contribution: 'Half' }, lists)
+    expect(errors).toEqual([])
+    expect(scheme).toMatchObject({
+      id: 'a_new_loan',
+      type: 'loan',
+      name: 'A new loan',
+      checkedOn: '2026-12-01',
+      eligibility: ['Trading'],
+      interestRate: '5%',
+      origin: { kind: 'entered-by-hand' },
+    })
+    expect(scheme).not.toHaveProperty('contribution')
+  })
+
+  it('checks every field, not only those changed', () => {
+    const { errors } = newSchemeFrom({}, lists)
+    expect(errors.map(error => error.href)).toEqual([
+      '#id',
+      '#type',
+      '#name',
+      '#provider',
+      '#summary',
+      '#url',
+      '#status',
+      '#checkedOn-day',
+      '#eligibility',
+    ])
+  })
+
+  it.each(['Upper_Case', 'two__underscores', '-starts-with-a-hyphen', 'has space', 'a'.repeat(101), 'new'])(
+    'refuses the ID %s',
+    id => {
+      expect(newSchemeFrom({ ...needed, id }, lists).errors.map(error => error.href)).toEqual(['#id'])
+    },
+  )
 })

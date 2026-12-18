@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to change or close one. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to add, change or close one. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -123,7 +123,7 @@ Staff sign in with a code sent to their work email address, as decided in [appli
 There are two levels:
 
 - **view**: see the schemes as they are published.
-- **change**: the same, and upload a workbook, change or close a scheme, save changes and see the history of a scheme.
+- **change**: the same, and upload a workbook, add, change or close a scheme, save changes and see the history of a scheme.
 
 The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person: a short reference that is logged instead of the address, the address, and the level. For example, with made-up people:
 
@@ -200,6 +200,14 @@ Someone with the change level can change a scheme at `/schemes/:id/change`, or c
 - Closing a scheme sets its status, records the status as checked today, and names the scheme that replaces it, if there is one. A closed scheme stays in the list.
 - The change is saved with the version the person started from. If someone else has changed the scheme since, nothing is saved: the person is told, and shown the latest version to make their change again.
 - Between the check and the save, the change is held in the person's session. A second press of the save button does not save it twice.
+
+## Adding a scheme
+
+Someone with the change level can add a scheme at `/schemes/new`, from a link on Find a scheme. It uses the same form as changing a scheme, with the scheme's ID and type at the top. The sections for each type's details are all shown, so the page works without JavaScript, and only those for the type chosen are kept.
+
+- The ID is lower case letters and numbers joined by hyphens or underscores, as the API requires, and it never changes. An ID that is already used, or was used by a scheme that is no longer held, is refused. `new` is refused too, because it is the address of this page.
+- Every field is checked, not only those that were changed, and the check page shows the whole scheme before it is added.
+- A scheme added here has the origin `entered-by-hand`. A workbook upload cannot change it, because the API refuses a change from another source.
 
 ## Loading a workbook
 

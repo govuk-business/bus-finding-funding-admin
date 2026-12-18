@@ -134,7 +134,7 @@ The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person:
 ]
 ```
 
-A reference is up to 30 lower-case letters, numbers and hyphens. The website does not start if the list is missing or cannot be read, and the log says which entry is wrong without quoting it.
+A reference is up to 30 lower-case letters, numbers and hyphens. The website does not start if the list is missing or cannot be read. The log says which entry is wrong, or the line and column where the JSON goes wrong, without quoting the list. A missing comma between two entries, or curly quotes typed in place of straight ones, are the usual causes.
 
 The addresses are personal data. Never put the list in this repository, a pull request, a ticket, a chat or a log. The Lead Technical Architect looks after it until the owner of the funding data is agreed.
 

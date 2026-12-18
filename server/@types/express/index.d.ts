@@ -4,8 +4,6 @@ declare module 'express-session' {
   interface SessionData {
     /** Who is signed in, and when they signed in. The level is read from the list on every request */
     signedIn: { ref: string; email: string; at: number }
-    /** The list of problems from the last workbook checked, to download. See server/routes/workbook.ts */
-    workbookProblems?: string
   }
 }
 

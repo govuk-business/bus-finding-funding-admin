@@ -2,7 +2,7 @@ import FakeFundingData from './fakeFundingData'
 import FundingDataError from './fundingDataError'
 import type { ChangeSet, Scheme } from './types'
 
-const workbook = { kind: 'workbook' as const, reference: 'example-workbook' }
+const workbook = { kind: 'workbook' as const, reference: 'one-platform-workbook' }
 
 describe('the made-up funding data API', () => {
   it('lists the example schemes, filtered as the API does', async () => {

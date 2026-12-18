@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, and a page to check a funding workbook. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, and pages to check a funding workbook and load it. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -182,16 +182,54 @@ npm run lint-fix
 
 The website's token is issued by the API's **Issue a token** workflow, for the client `funding-admin`, with a second person's approval. See [Issue a token for a client on Heroku](https://github.com/govuk-business/bus-finding-funding-api#issue-a-token-for-a-client-on-heroku) in the API's README. The workflow sets `FUNDING_API_URL` and `FUNDING_API_TOKEN` on the Heroku app.
 
-## Checking a workbook
+## Loading a workbook
 
-At `/workbook`, someone with the change level uploads TPX's One Platform schema workbook, and sees which rows can be loaded and which cannot, with the reason for each. They can download the list of problems as a text file, to send to whoever keeps the workbook. Nothing is saved.
+At `/workbook`, someone with the change level uploads TPX's One Platform schema workbook. They see what loading it would change in the published schemes, and which rows cannot be loaded, with the reason for each. Nothing is saved until they confirm.
+
+### Reading the file
 
 - The file must be an `.xlsx` of up to 10MB, with sheets called Loans, Grants and Equities. It is read in memory and not kept.
 - It is unzipped once, under a limit of 50MB, and the workbook reader is given a clean copy of what was unzipped. A small file can be made to unzip to many gigabytes, or to look different to two different unzippers. A sheet with a value far from the rest, such as in cell XFD10000, is refused too, because it would be read as a table that size.
 - Only the values in cells are read: a formula gives the value the spreadsheet last worked out for it. A formula that went wrong, such as `#REF!`, is listed as a problem, not read as empty. Comments, who wrote them, and the document's properties are not unzipped. `verified_by` is read, to send with a scheme, but is never shown or put in the list of problems.
 - The code is in `server/workbook`, moved from the old TypeScript funding data API. `mapping.ts` holds how the workbook's values map to the API's lists, with the reason for each decision. Change it there when the workbook uses a new value.
 - The allowed values come from the API (`GET /v1/lists`), and the checks match the API's own, so a row that can be loaded here is not refused by the API for the same reason.
-- The list of problems is kept with the person's session until they check another workbook, so that they can download it. A very long list is cut short.
+
+### Checking the changes
+
+The rows that can be loaded are sent to the API to check, without saving (`POST /v1/scheme-changes` with `check-only`). The page then shows:
+
+- the schemes to add
+- the schemes to change, with each changed property as it is now and as it would be
+- the rows with a problem, which are not loaded. The list can be downloaded as a text file, to send to whoever keeps the workbook. A very long list is cut short
+- the schemes that stay the same
+- the published schemes that came from the workbook before but are no longer in it. Each stays as it is unless the person chooses to close it, until the next round or for good
+- the published schemes from the workbook whose rows now have a problem. They stay as they are
+
+Every scheme loaded from the workbook has the origin `workbook`, `one-platform-workbook`, as do the schemes copied from the old API. That is how the API knows which schemes came from it, and it refuses a change to a scheme that came from anywhere else.
+
+If the API refuses a row that passed the checks here, the row is moved to the rows with a problem, with the API's reason, and the rest are checked again.
+
+Nothing can be saved when no row can be loaded, because the workbook is probably broken. Up to 1,000 schemes can be loaded at once.
+
+### Saving
+
+When the person confirms, the rows and the schemes they chose to close are sent as one set. The API saves all of it or none of it. Find funding shows the changes within 5 minutes, because it can keep a copy of a scheme for that long.
+
+- Each scheme is sent with the version it was checked against. If anyone has changed one since, nothing is saved: the workbook is checked again, and the person sees the new answer.
+- A second click on the button, or sending the page again, does not send the changes twice. The button also ignores a quick second click.
+- If the API refuses the set, the page lists its reasons. Nothing is saved.
+
+### Where a checked workbook is held
+
+What was read from the workbook is held in the website's memory between the check and the save, one for each session, in `server/workbook/pendingUploads.ts`:
+
+- It is kept for 30 minutes after the check. After that, the person uploads the workbook again.
+- At most 20 are held. When that is full, the oldest is forgotten.
+- Once it is saved, only the counts and the list of problems are kept, for another 30 minutes, so that the person sees the result.
+- It is lost when the website restarts, as sessions are.
+- It holds the name of whoever last checked each scheme, from `verified_by`, so it is never logged or written to disk.
+
+On AWS, where more than one copy of the website may run, it moves to the same shared store as the sessions.
 
 ## Deploy to Heroku
 

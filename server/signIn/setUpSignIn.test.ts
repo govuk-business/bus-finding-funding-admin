@@ -12,6 +12,7 @@ import {
 } from '../routes/testutils/appSetup'
 import FakeNotify from './fakeNotify'
 import { StaffList } from './staffList'
+import * as requestContext from '../utils/requestContext'
 
 const MINUTE = 60 * 1000
 const notOnTheList = 'someone.else@example.com'
@@ -345,6 +346,17 @@ describe('a sign-in', () => {
     jest.spyOn(staffList, 'findByRef').mockReturnValue(undefined)
 
     await agent.get('/').expect(302).expect('Location', '/sign-in')
+  })
+})
+
+describe('the person signed in', () => {
+  it('is passed to the funding data API module, and not to the pages', async () => {
+    const { agent } = await signedInAs('change')
+    const setChangedBy = jest.spyOn(requestContext, 'setChangedBy')
+    const page = await agent.get('/').expect(200)
+
+    expect(setChangedBy).toHaveBeenCalledWith(testStaff.change.email)
+    expect(page.text).not.toContain(testStaff.change.email)
   })
 })
 

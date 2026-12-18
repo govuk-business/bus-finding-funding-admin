@@ -3,6 +3,7 @@ import session from 'express-session'
 import { csrfSync } from 'csrf-sync'
 import logger from '../../logger'
 import config from '../config'
+import { setChangedBy } from '../utils/requestContext'
 import Challenges from './challenges'
 import { fingerprint, makeCode, sameFingerprint } from './codes'
 import type { Notify } from './notify'
@@ -222,6 +223,8 @@ export default function setUpSignIn({ staffList, notify }: SignInServices): Rout
     if (signedIn && member && member.email === signedIn.email && Date.now() - signedIn.at < SIGNED_IN_FOR) {
       // The level comes from the list, not the session
       res.locals.user = { ref: member.ref, level: member.level }
+      // For the funding data API module only, to send with a change. Pages never see it
+      setChangedBy(member.email)
       withFormToken(req, res)
       next()
       return

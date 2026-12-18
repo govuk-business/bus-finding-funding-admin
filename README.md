@@ -4,7 +4,7 @@ The website where staff load and maintain the funding schemes that [Find funding
 
 This is a prototype, and is being built. So far it has a start page, sign-in, and everything a page needs. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
-It will read and change schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and hold no data of its own.
+It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
 ## Documentation
 
@@ -72,6 +72,9 @@ The last column says where each will come from on Kubernetes, so that the move f
 | `SESSION_SECRET` | Yes | Signs the session cookie, and makes the fingerprint of each sign-in code. A long random value. Changing it signs everyone out | Secret |
 | `STAFF_LIST` | Yes | Who can sign in, and at which level. See [Who can sign in](#who-can-sign-in). It holds email addresses, so it is personal data | Secret |
 | `NOTIFY_API_KEY` | Yes | A GOV.UK Notify API key, to send sign-in codes. On a laptop without one, the code is written in the log | Secret |
+| `FUNDING_API_URL` | | The address of the funding data API. On a laptop without it, made-up schemes are used. When deployed without it, the website starts, but pages that need the API say to try again later. Set by the API's **Issue a token** workflow | Value for each environment |
+| `FUNDING_API_TOKEN` | | The website's token, with the write role. Needed when `FUNDING_API_URL` is set. Set by the API's **Issue a token** workflow, and never seen by anyone | Secret |
+| `RECORD_WHO_MADE_CHANGES` | | `true` to send the signed-in person's address with each change. The same setting as the API's, and set the same way: off on Heroku, where the API does not record it | Value for each environment |
 | `NOTIFY_SIGN_IN_TEMPLATE_ID` | Yes | The ID of the Notify template for the sign-in email. See [The sign-in email](#the-sign-in-email) | Value |
 | `BUILD_NUMBER`, `GIT_REF`, `GIT_BRANCH` | Yes | What was deployed. The container image sets them when it is built | In the image |
 | `NODE_ENV` | | `production` when it is deployed. The container image sets it | In the image |
@@ -155,6 +158,29 @@ The Notify template needs one placeholder, `((code))`. The text is:
 > If you did not ask for a code, you do not need to do anything.
 
 Put the template's ID in `NOTIFY_SIGN_IN_TEMPLATE_ID`.
+
+## The funding data API
+
+Pages reach the API only through `server/data/fundingData`, which a test checks. Ask `services.fundingData` for what you need. It is a `FundingData`, with one method for each thing the API does: list, read and change schemes, read a scheme's history, see where schemes came from, read the allowed values, and check or save a set of changes from a workbook.
+
+- It sends the website's token, and the request's identifier as `X-Request-Id`, so that a request can be followed from the website's log to the API's.
+- When `RECORD_WHO_MADE_CHANGES` is on, it sends the signed-in person's address with each change. Sign-in hands it the address, so pages never see it.
+- Reading a scheme gives its version. Send the version back to change it. If someone has changed the scheme since, the change is refused.
+- Each call has a time limit: 10 seconds to read, and 25 to change, because a set of changes can hold 1,000 schemes.
+- When something goes wrong, it throws a `FundingDataError`. Its `kind` says what: `unavailable` (try again later), `problems` (the API found problems with what was sent: `problems` lists each, with the scheme, its place in a set and the field, ready to show on the page), `changed`, `exists`, `not-found`, `refused` (the token is wrong) or `unexpected`. Its message holds nothing that was sent, so it can be logged. A page that cannot handle an error leaves it to the error page, which asks the person to try again later.
+- On a laptop without `FUNDING_API_URL`, and in the tests, `FakeFundingData` stands in for the API, with three made-up schemes. It behaves like the API in the ways pages rely on, but does not check what a scheme holds. To test how a page shows a failure, call `failNextWith`.
+
+The types, such as `Scheme`, come from the API's own description, so they cannot drift from it. When the API changes, make them again from the API's `/openapi.json`:
+
+```sh
+curl --silent https://govuk-business-funding-data-7afd870ca62a.herokuapp.com/openapi.json > server/data/fundingData/openapi.json
+npx openapi-typescript@7.13.0 server/data/fundingData/openapi.json --output server/data/fundingData/apiTypes.ts
+npm run lint-fix
+```
+
+`openapi-typescript` is not one of this website's packages, because it does not yet work with TypeScript 6. It is only needed for this.
+
+The website's token is issued by the API's **Issue a token** workflow, for the client `funding-admin`, with a second person's approval. See [Issue a token for a client on Heroku](https://github.com/govuk-business/bus-finding-funding-api#issue-a-token-for-a-client-on-heroku) in the API's README. The workflow sets `FUNDING_API_URL` and `FUNDING_API_TOKEN` on the Heroku app.
 
 ## Deploy to Heroku
 

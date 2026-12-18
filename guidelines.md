@@ -40,6 +40,10 @@ A test sits beside the file it tests, with `.test.ts` at the end of its name.
 
 Every page needs someone signed in unless its route is set up before `setUpSignIn` in `server/app.ts`. Only health checks, files, `robots.txt` and the sign-in pages are. Keep sign-in in `server/signIn`: pages ask only `res.locals.user` who the person is, so that a sign-in service can replace it on AWS.
 
+## Reading and changing schemes
+
+Use `services.fundingData`, never `fetch`. A test fails if anything outside `server/data/fundingData` calls the API. Catch a `FundingDataError` where the page can do better than the error page: for example, show the `problems` against the fields of a form that was sent, so that nothing the person entered is lost. In tests, pass a `FakeFundingData` to `appWithAllRoutes` or `signedInAs`.
+
 ## Rules that protect people
 
 - Never log anything a person typed or uploaded, or an email address. Log an error as `logger.error({ err }, 'What was being done')`, which leaves its message out. See "Logs" in the [README](README.md#logs).

@@ -1,6 +1,7 @@
 import express from 'express'
 import request from 'supertest'
 import logger from '../logger'
+import FundingDataError from './data/fundingData/fundingDataError'
 import errorHandler from './errorHandler'
 import { appWithAllRoutes, resetConfig, signedInAs } from './routes/testutils/appSetup'
 import nunjucksSetup from './utils/nunjucksSetup'
@@ -88,6 +89,24 @@ describe('an error that Express would otherwise write to the logs itself', () =>
     expect(res.text).toBe('Sorry, there is a problem with the service')
     expect(logger.error).toHaveBeenCalledTimes(2)
     expect(written).not.toHaveBeenCalled()
+  })
+})
+
+describe('the funding data API', () => {
+  it('shows a plain page asking to try again when it cannot be reached', async () => {
+    const app = express()
+    nunjucksSetup(app)
+    app.get('/', () => {
+      throw new FundingDataError('unavailable', 'The funding data API could not be reached: GET /v1/lists')
+    })
+    app.use(errorHandler(true))
+
+    const res = await request(app).get('/').expect(503)
+    expect(res.text).toContain('Try again later')
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.objectContaining({ kind: 'unavailable' }) },
+      'Error handling a request',
+    )
   })
 })
 

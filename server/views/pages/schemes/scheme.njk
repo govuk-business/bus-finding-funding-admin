@@ -1,0 +1,40 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set pageTitle = scheme.name %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Find a scheme", href: "/schemes" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
+      <h1 class="govuk-heading-l">{{ scheme.name }}</h1>
+
+      {{ govukSummaryList({
+        rows: [
+          { key: { text: "Where it came from" }, value: { text: origin } },
+          { key: { text: "How it was found" }, value: { text: sourceType } },
+          { key: { text: "Version" }, value: { text: version } }
+        ]
+      }) }}
+
+      {% if user.level == "change" %}
+        <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/history">See the history of this scheme</a></p>
+      {% endif %}
+
+      <h2 class="govuk-heading-m">What Find funding shows</h2>
+
+      {% set schemeRows = [] %}
+      {% for row in rows %}
+        {% set schemeRows = (schemeRows.push({ key: { text: row.label }, value: { html: lines(row.lines) } }), schemeRows) %}
+      {% endfor %}
+      {{ govukSummaryList({ rows: schemeRows }) }}
+    </div>
+  </div>
+{% endblock %}

@@ -2,6 +2,7 @@ import { Router } from 'express'
 
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
+import schemeRoutes from './schemes'
 import workbookRoutes from './workbook'
 
 /** Every page starts with `needs`, to say which level it needs. A test in index.test.ts fails if one does not */
@@ -12,6 +13,7 @@ export default function routes(services: Services): Router {
     res.render('pages/index')
   })
 
+  router.use(schemeRoutes(services))
   router.use(workbookRoutes(services))
 
   return router

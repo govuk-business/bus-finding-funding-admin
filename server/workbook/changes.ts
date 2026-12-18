@@ -1,6 +1,7 @@
 import type { FundingData } from '../data/fundingData/fundingData'
 import FundingDataError, { type Problem } from '../data/fundingData/fundingDataError'
 import type { ChangeSet, Lists, Scheme, SchemeInSet } from '../data/fundingData/types'
+import { differences, shown, type Difference } from '../schemes/display'
 import type { Conversion, RowProblems } from './convert'
 import { SHEETS } from './readWorkbook'
 
@@ -31,12 +32,7 @@ export interface CheckedRow {
   row: number
 }
 
-/** One property of a scheme that would change. Each value is one or more lines to show */
-export interface Difference {
-  label: string
-  before: string[]
-  after: string[]
-}
+export type { Difference }
 
 export interface ChangedRow extends CheckedRow {
   /** The change closes the scheme */
@@ -71,147 +67,6 @@ export interface Check {
 }
 
 const CLOSED = new Set(['closed-cyclical', 'closed-permanent'])
-
-/** Labels for the properties of a scheme, in the order they are shown */
-const LABELS: Record<string, string> = {
-  name: 'Name',
-  type: 'Type',
-  provider: 'Provider',
-  summary: 'Summary',
-  whoCanApply: 'Who can apply',
-  url: 'Web page',
-  applicationUrl: 'Where to apply',
-  status: 'Status',
-  statusCheckedOn: 'Status checked on',
-  replacedBy: 'Replaced by',
-  nextRound: 'Next round',
-  checkedOn: 'Checked on',
-  reviewBy: 'Check again by',
-  areas: 'Areas',
-  amount: 'Amount',
-  sectors: 'Sectors',
-  purposes: 'Purposes',
-  businessStages: 'Business stages',
-  legalStructures: 'Types of organisation',
-  spendTypes: 'What the money can be spent on',
-  closesOn: 'Closes on',
-  supportSpeed: 'How soon the money comes',
-  decisionTime: 'How long a decision takes',
-  matchFundingRequired: 'Match funding needed',
-  matchFundingPercent: 'Match funding percentage',
-  premisesRequired: 'Premises needed',
-  premisesTenure: 'Premises owned or rented',
-  interestRate: 'Interest rate',
-  repaymentTerm: 'Repayment term',
-  fees: 'Fees',
-  contribution: 'Contribution',
-  paidInArrears: 'Paid in arrears',
-  subsidyControlApplies: 'Subsidy control applies',
-  investmentType: 'Investment type',
-  ownershipExchangeRequired: 'Shares given to investors',
-  followOnInvestmentAvailable: 'Follow-on investment',
-  eligibility: 'Eligibility',
-  sourceType: 'Source type',
-  checkedBy: 'Who checked it',
-}
-const ORDER = Object.keys(LABELS)
-
-/** What an empty value means, where it means more than "none" */
-const EMPTY: Record<string, string> = {
-  areas: 'The whole of the UK',
-  amount: 'No limit',
-  sectors: 'Any',
-  purposes: 'Any',
-  businessStages: 'Any',
-  legalStructures: 'Any',
-  closesOn: 'No deadline',
-}
-
-const DATES = new Set(['statusCheckedOn', 'checkedOn', 'reviewBy', 'closesOn'])
-
-/** The list in GET /v1/lists that names each code a property holds */
-const LIST_FOR: Record<string, keyof Lists> = {
-  type: 'fundingTypes',
-  status: 'statuses',
-  sourceType: 'sourceTypes',
-  sectors: 'sectors',
-  purposes: 'purposes',
-  businessStages: 'businessStages',
-  legalStructures: 'legalStructures',
-  spendTypes: 'spendTypes',
-  supportSpeed: 'supportSpeeds',
-}
-
-const pounds = (amount: number) => `£${amount.toLocaleString('en-GB')}`
-
-function dateShown(value: string): string {
-  const date = new Date(`${value}T00:00:00Z`)
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
-
-/** A value of a scheme, as lines to show a person, with each code given its name */
-export function shown(property: string, value: unknown, lists: Lists): string[] {
-  if (value === undefined || value === null || (Array.isArray(value) && value.length === 0)) {
-    return [EMPTY[property] ?? 'None']
-  }
-  // A person's name is not shown or kept on the page
-  if (property === 'checkedBy') return ['Not shown']
-  if (typeof value === 'boolean') return [value ? 'Yes' : 'No']
-  if (DATES.has(property) && typeof value === 'string') return [dateShown(value)]
-
-  const list = LIST_FOR[property]
-  if (list) {
-    const names = new Map((lists[list] as Array<{ code: string; name: string }>).map(item => [item.code, item.name]))
-    return [
-      [value]
-        .flat()
-        .map(code => names.get(String(code)) ?? String(code))
-        .join(', '),
-    ]
-  }
-  if (property === 'amount') {
-    const { min, max } = value as { min?: number | null; max?: number | null }
-    if (min != null && max != null) return [`${pounds(min)} to ${pounds(max)}`]
-    if (max != null) return [`Up to ${pounds(max)}`]
-    return min != null ? [`From ${pounds(min)}`] : [EMPTY.amount]
-  }
-  if (property === 'areas') {
-    const areas = value as {
-      countries?: string[] | null
-      regions?: string[] | null
-      localAuthorities?: string[] | null
-    }
-    const names = new Map(lists.areas.map(area => [area.code, area.name]))
-    const lines = [
-      areas.countries?.length ? `Countries: ${areas.countries.join(', ')}` : '',
-      areas.regions?.length ? `Regions: ${areas.regions.join(', ')}` : '',
-      areas.localAuthorities?.length
-        ? `Local authorities: ${areas.localAuthorities.map(code => names.get(code) ?? code).join(', ')}`
-        : '',
-    ].filter(Boolean)
-    return lines.length ? lines : [EMPTY.areas]
-  }
-  if (Array.isArray(value)) return value.map(String)
-  return [String(value)]
-}
-
-function differences(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-  properties: string[],
-  lists: Lists,
-): Difference[] {
-  const place = (property: string) => (ORDER.includes(property) ? ORDER.indexOf(property) : ORDER.length)
-  return [...properties]
-    .sort((a, b) => place(a) - place(b))
-    .map(property => ({
-      label: LABELS[property] ?? property,
-      before: shown(property, before[property], lists),
-      after: shown(property, after[property], lists),
-    }))
-}
 
 /** A problem the API found, in words for whoever keeps the workbook */
 export function describeProblem(problem: Problem): string {

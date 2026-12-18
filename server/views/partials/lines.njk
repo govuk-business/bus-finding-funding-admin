@@ -1,0 +1,4 @@
+{# Values shown one to a line. Each is escaped #}
+{% macro lines(values) %}
+  {% for value in values %}{{ value }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+{% endmacro %}

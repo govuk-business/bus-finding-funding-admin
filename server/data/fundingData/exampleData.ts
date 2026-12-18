@@ -54,7 +54,8 @@ const values = (...pairs: Array<[string, string]>) => pairs.map(([code, name]) =
 
 /**
  * The allowed values, as the funding data API gives them (from its migration V2__add_list_values.sql). The areas are
- * only the four countries: the API also has regions, counties and local authorities
+ * the countries, the regions of England, and one county with its districts: the API has every county and local
+ * authority
  */
 export const exampleLists = (): Lists => ({
   fundingTypes: values(['loan', 'Loan'], ['grant', 'Grant'], ['equity', 'Equity investment']),
@@ -144,5 +145,37 @@ export const exampleLists = (): Lists => ({
     { code: 'N92000002', name: 'Northern Ireland', level: 'country' },
     { code: 'S92000003', name: 'Scotland', level: 'country' },
     { code: 'W92000004', name: 'Wales', level: 'country' },
+    { code: 'E12000006', name: 'East of England', level: 'region' },
+    { code: 'E12000004', name: 'East Midlands', level: 'region' },
+    { code: 'E12000007', name: 'London', level: 'region' },
+    { code: 'E12000001', name: 'North East', level: 'region' },
+    { code: 'E12000002', name: 'North West', level: 'region' },
+    { code: 'E12000008', name: 'South East', level: 'region' },
+    { code: 'E12000009', name: 'South West', level: 'region' },
+    { code: 'E12000005', name: 'West Midlands', level: 'region' },
+    { code: 'E12000003', name: 'Yorkshire and The Humber', level: 'region' },
+    {
+      code: 'E10000007',
+      name: 'Derbyshire',
+      level: 'county',
+      districts: [
+        'E07000032',
+        'E07000033',
+        'E07000034',
+        'E07000035',
+        'E07000036',
+        'E07000037',
+        'E07000038',
+        'E07000039',
+      ],
+    },
+    { code: 'E07000032', name: 'Amber Valley', level: 'local-authority' },
+    { code: 'E07000033', name: 'Bolsover', level: 'local-authority' },
+    { code: 'E07000034', name: 'Chesterfield', level: 'local-authority' },
+    { code: 'E07000035', name: 'Derbyshire Dales', level: 'local-authority' },
+    { code: 'E07000036', name: 'Erewash', level: 'local-authority' },
+    { code: 'E07000037', name: 'High Peak', level: 'local-authority' },
+    { code: 'E07000038', name: 'North East Derbyshire', level: 'local-authority' },
+    { code: 'E07000039', name: 'South Derbyshire', level: 'local-authority' },
   ],
 })

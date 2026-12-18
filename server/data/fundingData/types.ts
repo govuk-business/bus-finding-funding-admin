@@ -15,6 +15,7 @@ export type NewScheme = Schemas['NewScheme']
  */
 export type ChangedScheme = Omit<Schemas['ChangedScheme'], 'origin'> & { origin?: Schemas['Origin'] | null }
 export type ChangeSet = Schemas['ChangeSet']
+export type SchemeInSet = Schemas['SchemeInSet']
 export type ChangeSetResult = Schemas['ChangeSetResult']
 export type SchemeHistory = Schemas['SchemeHistory']
 export type SchemeOrigins = Schemas['SchemeOrigins']

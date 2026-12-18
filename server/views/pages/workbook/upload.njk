@@ -1,0 +1,41 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/file-upload/macro.njk" import govukFileUpload %}
+
+{% set pageTitle = ("Error: " if fileError else "") + "Check a workbook" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if fileError %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: [{ text: fileError, href: "#" + fileField }]
+        }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l">Check a workbook</h1>
+
+      <p class="govuk-body">Upload the funding workbook to see which schemes can be loaded and which cannot, with the reason for each.</p>
+
+      <p class="govuk-body">Nothing is saved. The workbook is not kept.</p>
+
+      <form method="post" action="/workbook" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+        {{ govukFileUpload({
+          id: fileField,
+          name: fileField,
+          label: { text: "Upload the workbook", classes: "govuk-label--s" },
+          hint: { text: "An Excel workbook (.xlsx) with sheets called Loans, Grants and Equities" },
+          attributes: { accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+          errorMessage: { text: fileError } if fileError else false
+        }) }}
+
+        {{ govukButton({ text: "Check the workbook" }) }}
+      </form>
+    </div>
+  </div>
+{% endblock %}

@@ -3,6 +3,7 @@ import session from 'express-session'
 import { csrfSync } from 'csrf-sync'
 import logger from '../../logger'
 import config from '../config'
+import { isFileUpload, readUploads, refuseUploadsElsewhere } from '../middleware/uploads'
 import { setChangedBy } from '../utils/requestContext'
 import Challenges from './challenges'
 import { fingerprint, makeCode, sameFingerprint } from './codes'
@@ -67,13 +68,17 @@ export default function setUpSignIn({ staffList, notify }: SignInServices): Rout
   )
 
   // Every form carries a token that only this session knows, so that another website cannot send it in a person's name
-  const { csrfSynchronisedProtection } = csrfSync({
+  const { csrfSynchronisedProtection, generateToken } = csrfSync({
     // eslint-disable-next-line no-underscore-dangle
     getTokenFromRequest: req => (req.body as Record<string, unknown> | undefined)?._csrf as string | undefined,
   })
-  router.use(csrfSynchronisedProtection)
+  // A form with a file is only read once the person is known, so its token is checked after sign-in, below. Only the
+  // pages that take a file accept one: see server/middleware/uploads.ts
+  router.use(refuseUploadsElsewhere())
+  router.use((req, res, next) => (isFileUpload(req) ? next() : csrfSynchronisedProtection(req, res, next)))
   const withFormToken = (req: Request, res: Response) => {
-    res.locals.csrfToken = req.csrfToken?.()
+    // Made here, not by the check, so that a page sent a file also has it: that check comes later
+    res.locals.csrfToken = generateToken(req)
   }
 
   // For each address, and for each visitor, so that nobody can fill an inbox or try codes without end
@@ -240,6 +245,9 @@ export default function setUpSignIn({ staffList, notify }: SignInServices): Rout
     const returnUrl = req.method === 'GET' ? safeReturnUrl(req.originalUrl) : '/'
     res.redirect(returnUrl === '/' ? '/sign-in' : `/sign-in?returnUrl=${encodeURIComponent(returnUrl)}`)
   })
+
+  // Only for someone signed in with the change level
+  router.use(readUploads(csrfSynchronisedProtection))
 
   return router
 }

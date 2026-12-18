@@ -220,3 +220,18 @@ export function dateTimeShown(value: string): string {
     .toLowerCase()
   return `${date} at ${time}`
 }
+
+/**
+ * What differs between two copies of a scheme, as a person sees it. A value held in a different way that is shown the
+ * same, such as an empty list and none, is not a difference. The ID never changes, so it is not compared
+ */
+export function shownChanges(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  lists: Lists,
+): Difference[] {
+  const properties = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(property => property !== 'id')
+  return differences(before, after, properties, lists).filter(
+    difference => JSON.stringify(difference.before) !== JSON.stringify(difference.after),
+  )
+}

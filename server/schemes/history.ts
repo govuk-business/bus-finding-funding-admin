@@ -1,6 +1,6 @@
 import type { components } from '../data/fundingData/apiTypes'
 import type { Lists, SchemeHistory } from '../data/fundingData/types'
-import { dateTimeShown, differences, schemeRows, type Difference, type Row } from './display'
+import { dateTimeShown, schemeRows, shownChanges, type Difference, type Row } from './display'
 
 type Version = components['schemas']['SchemeVersion']
 
@@ -37,19 +37,6 @@ export interface VersionShown {
 const valuesOf = (version: Version) =>
   ({ ...version.scheme, sourceType: version.sourceType }) as Record<string, unknown>
 
-/**
- * What changed between two versions, as a person sees it. A value held in a different way that is shown the same, such
- * as an empty list and none, is not a change
- */
-function changesBetween(older: Version, newer: Version, lists: Lists): Difference[] {
-  const before = valuesOf(older)
-  const after = valuesOf(newer)
-  const properties = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(property => property !== 'id')
-  return differences(before, after, properties, lists).filter(
-    difference => JSON.stringify(difference.before) !== JSON.stringify(difference.after),
-  )
-}
-
 function versionShown(version: Version, older: Version | undefined, lists: Lists): VersionShown {
   return {
     version: version.version,
@@ -58,7 +45,7 @@ function versionShown(version: Version, older: Version | undefined, lists: Lists
     service: version.service ? (SERVICES[version.service] ?? version.service) : NOT_RECORDED,
     person: version.person ?? NOT_RECORDED,
     inASet: Boolean(version.changeSetId),
-    differences: older ? changesBetween(older, version, lists) : undefined,
+    differences: older ? shownChanges(valuesOf(older), valuesOf(version), lists) : undefined,
     rows: schemeRows(version.scheme, lists),
   }
 }

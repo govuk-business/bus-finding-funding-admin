@@ -1,0 +1,65 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% set pageTitle = ("Error: " if errors | length else "") + "Close " + scheme.name %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: scheme.name, href: "/schemes/" + (scheme.id | urlencode) }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
+      {% endif %}
+
+      <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
+      <h1 class="govuk-heading-l">Close {{ scheme.name }}</h1>
+
+      {% if closed %}
+        <p class="govuk-body">This scheme is already closed. To change how it is closed, or what replaces it,
+          <a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/change">change the scheme</a>.</p>
+      {% else %}
+        <p class="govuk-body">A closed scheme is not deleted. It stays in the list with its closed status, and Find funding shows it as closed. The status is recorded as checked today.</p>
+
+        <form method="post" action="/schemes/{{ scheme.id | urlencode }}/close" novalidate>
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+          <input type="hidden" name="version" value="{{ version }}">
+
+          {{ govukRadios({
+            idPrefix: "status",
+            name: "status",
+            fieldset: { legend: { text: "How is it closed?", classes: "govuk-fieldset__legend--m" } },
+            value: values.status,
+            errorMessage: { text: errorFor.status } if errorFor.status else undefined,
+            items: [
+              { value: "closed-cyclical", text: "Until the next round", hint: { text: "It is expected to open again" } },
+              { value: "closed-permanent", text: "For good", hint: { text: "It will not open again" } }
+            ]
+          }) }}
+
+          {{ govukInput({
+            label: { text: "The scheme that replaces it (optional)", classes: "govuk-label--m" },
+            hint: { text: "Its ID, as shown on its page, if another scheme takes over from this one" },
+            id: "replacedBy",
+            name: "replacedBy",
+            value: values.replacedBy,
+            spellcheck: false,
+            classes: "govuk-!-width-two-thirds",
+            errorMessage: { text: errorFor.replacedBy } if errorFor.replacedBy else undefined
+          }) }}
+
+          {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+        </form>
+      {% endif %}
+
+      <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">Cancel and go back to the scheme</a></p>
+    </div>
+  </div>
+{% endblock %}

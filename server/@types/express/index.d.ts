@@ -1,9 +1,25 @@
-declare namespace Express {
-  interface Request {
-    id: string
-  }
+import type { Level } from '../../signIn/staffList'
 
-  interface Locals {
-    cspNonce: string
+declare module 'express-session' {
+  interface SessionData {
+    /** Who is signed in, and when they signed in. The level is read from the list on every request */
+    signedIn: { ref: string; email: string; at: number }
   }
 }
+
+declare global {
+  namespace Express {
+    interface Request {
+      id: string
+    }
+
+    interface Locals {
+      cspNonce: string
+      csrfToken?: string
+      /** The person signed in. Pages need only this. See server/signIn/setUpSignIn.ts */
+      user?: { ref: string; level: Level }
+    }
+  }
+}
+
+export {}

@@ -1,0 +1,40 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+
+{% set pageTitle = ("Error: " if codeError else "") + "Enter the code" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if codeError %}
+        {{ govukErrorSummary({
+          titleText: "There is a problem",
+          errorList: [{ text: codeError, href: "#code" }]
+        }) }}
+      {% endif %}
+
+      <form method="post" action="/sign-in/code" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+        {{ govukInput({
+          label: { text: "Enter the code", classes: "govuk-label--l", isPageHeading: true },
+          hint: { text: "If " + email + " can use this website, we have sent a 6-digit code to it. The code works for 10 minutes, in this browser only." },
+          id: "code",
+          name: "code",
+          classes: "govuk-input--width-5 govuk-input--extra-letter-spacing",
+          inputmode: "numeric",
+          autocomplete: "one-time-code",
+          spellcheck: false,
+          errorMessage: { text: codeError } if codeError else false
+        }) }}
+
+        {{ govukButton({ text: "Sign in" }) }}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="/sign-in">Ask for a new code</a></p>
+    </div>
+  </div>
+{% endblock %}

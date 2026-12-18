@@ -31,6 +31,21 @@ export default {
     level: get('LOG_LEVEL', 'info'),
     format: get('LOG_FORMAT', production ? 'ecs' : 'text'),
   },
-  // One password for everyone, until staff can sign in (FF-241)
-  sitePassword: get('SITE_PASSWORD', '', requiredInProduction),
+  signIn: {
+    // Signs the session cookie, and makes the fingerprint of each sign-in code
+    sessionSecret: get('SESSION_SECRET', 'local-session-secret-not-for-production', requiredInProduction),
+    // Who can sign in, and at which level. Personal data, so it is only ever a secret setting. See "Who can sign in" in
+    // README.md. Locally, two made-up people.
+    staffList: get(
+      'STAFF_LIST',
+      '[{"ref":"local-change","email":"change@example.com","level":"change"},' +
+        '{"ref":"local-view","email":"view@example.com","level":"view"}]',
+      requiredInProduction,
+    ),
+  },
+  notify: {
+    // Without a key, locally, a code is written to the log instead of being sent
+    apiKey: get('NOTIFY_API_KEY', '', requiredInProduction),
+    signInTemplateId: get('NOTIFY_SIGN_IN_TEMPLATE_ID', '', requiredInProduction),
+  },
 }

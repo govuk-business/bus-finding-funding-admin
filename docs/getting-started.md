@@ -32,7 +32,9 @@ npm run start:dev
 
 It is ready when it prints `Server listening on port 3000`. Open http://localhost:3000.
 
-Two other lines are expected. `.env not found` means you have not changed any settings. `SITE_PASSWORD is not set` means that the website does not ask for a password, which is fine on a laptop.
+Another line is expected: `.env not found` means you have not changed any settings.
+
+To sign in, enter `change@example.com` or `view@example.com`. These made-up people are on the list when no list is set. No email is sent from a laptop: the 6-digit code is written in the terminal, in a line that starts `NOTIFY_API_KEY is not set`.
 
 ## 3. Run the checks
 

@@ -12,7 +12,7 @@ describe('web security', () => {
   })
 
   it('lets a page load only its own scripts', async () => {
-    const res = await request(appWithAllRoutes()).get('/')
+    const res = await request(appWithAllRoutes()).get('/sign-in')
     const policy = res.get('Content-Security-Policy')
     const nonce = policy?.match(/script-src 'self' 'nonce-([0-9a-f]{32})'/)?.[1]
 
@@ -44,7 +44,7 @@ describe('web security', () => {
 
   it('answers a request that arrived by HTTPS', async () => {
     await request(appWithAllRoutes({ httpsOnly: true }))
-      .get('/')
+      .get('/sign-in')
       .set('X-Forwarded-Proto', 'https')
       .expect(200)
       .expect('Strict-Transport-Security', /max-age/)

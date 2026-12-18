@@ -2,7 +2,7 @@ import express from 'express'
 import request from 'supertest'
 import logger from '../logger'
 import errorHandler from './errorHandler'
-import { appWithAllRoutes, resetConfig } from './routes/testutils/appSetup'
+import { appWithAllRoutes, resetConfig, signedInAs } from './routes/testutils/appSetup'
 import nunjucksSetup from './utils/nunjucksSetup'
 
 beforeEach(() => {
@@ -31,16 +31,16 @@ function appThatFails(production: boolean) {
 
 describe('a page that does not exist', () => {
   it('should say so', async () => {
-    const res = await request(appWithAllRoutes()).get('/unknown').expect(404).expect('Content-Type', /html/)
+    const { agent } = await signedInAs('view')
+    const res = await agent.get('/unknown').expect(404).expect('Content-Type', /html/)
 
     expect(res.text).toContain('Page not found')
     expect(logger.error).not.toHaveBeenCalled()
   })
 
   it('should not show details in production', async () => {
-    const res = await request(appWithAllRoutes({ production: true }))
-      .get('/unknown')
-      .expect(404)
+    const { agent } = await signedInAs('view', { production: true })
+    const res = await agent.get('/unknown').expect(404)
 
     expect(res.text).toContain('Page not found')
     expect(res.text).not.toContain('Error details')
@@ -94,7 +94,7 @@ describe('an error that Express would otherwise write to the logs itself', () =>
 describe('a request that cannot be read', () => {
   it('should refuse a form that is too large', async () => {
     await request(appWithAllRoutes())
-      .post('/')
+      .post('/sign-in')
       .type('form')
       .send(`name=${'a'.repeat(200_000)}`)
       .expect(413)

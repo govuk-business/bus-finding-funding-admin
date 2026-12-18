@@ -47,6 +47,26 @@
     }
   }
 
+  // Signing out is a form, so that another website cannot do it, but it looks like a link
+  &__button {
+    @include govuk.govuk-font(19);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: govuk.govuk-colour('white');
+    cursor: pointer;
+    text-decoration: underline;
+
+    // A button is not a :link, so the colours of a link in the header are set again here
+    &:hover {
+      color: govuk.govuk-colour('white');
+    }
+
+    &:focus {
+      color: govuk.govuk-colour('black');
+    }
+  }
+
   @media print {
     display: none;
   }

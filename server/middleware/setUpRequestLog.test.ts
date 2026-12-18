@@ -1,7 +1,7 @@
 import request from 'supertest'
 import logger from '../../logger'
 import { currentRequestId } from '../utils/requestContext'
-import { appWithAllRoutes, resetConfig } from '../routes/testutils/appSetup'
+import { appWithAllRoutes, resetConfig, signedInAs } from '../routes/testutils/appSetup'
 
 let info: jest.SpyInstance
 
@@ -27,9 +27,19 @@ async function loggedLine(): Promise<[Record<string, unknown>, string]> {
   return info.mock.calls[0]
 }
 
+/** A browser that has signed in, with the lines logged while it did so put aside */
+async function signedIn() {
+  const { agent } = await signedInAs('view')
+  await new Promise(resolve => {
+    setTimeout(resolve, 50)
+  })
+  info.mockClear()
+  return agent
+}
+
 describe('the request log', () => {
   it('has one line for each page', async () => {
-    await request(appWithAllRoutes()).get('/')
+    await (await signedIn()).get('/')
 
     const [fields, message] = await loggedLine()
     expect(fields).toEqual({
@@ -42,7 +52,7 @@ describe('the request log', () => {
   })
 
   it('does not hold what a person typed, or their IP address', async () => {
-    await request(appWithAllRoutes()).get('/zebra?name=finch').set('X-Forwarded-For', '203.0.113.7').expect(404)
+    await (await signedIn()).get('/zebra?name=finch').set('X-Forwarded-For', '203.0.113.7').expect(404)
 
     const line = JSON.stringify(await loggedLine())
     expect(line).toContain('(no page)')
@@ -50,20 +60,18 @@ describe('the request log', () => {
   })
 
   it('has a line for a file that is missing', async () => {
-    await request(appWithAllRoutes({ sitePassword: 'correct-horse' }))
-      .get('/assets/missing.css')
-      .expect(404)
+    await request(appWithAllRoutes()).get('/assets/missing.css').expect(404)
 
     const [fields] = await loggedLine()
     expect(fields['http.response.status_code']).toBe(404)
   })
 
   it('leaves out health checks and files', async () => {
-    const app = appWithAllRoutes()
-    await request(app).get('/health').expect(200)
-    await request(app).get('/ping').expect(200)
-    await request(app).get('/assets/images/favicon.ico').expect(200)
-    await request(app).get('/')
+    const agent = await signedIn()
+    await agent.get('/health').expect(200)
+    await agent.get('/ping').expect(200)
+    await agent.get('/assets/images/favicon.ico').expect(200)
+    await agent.get('/')
 
     const [fields] = await loggedLine()
     expect(fields['url.path']).toBe('/')

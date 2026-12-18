@@ -41,7 +41,7 @@ jobs:
       - run: npm test
 
   # Builds the container image, starts it with compose.yaml, and checks that
-  # it is healthy, asks for a password, and is the commit being tested.
+  # it is healthy, asks people to sign in, and is the commit being tested.
   docker:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -60,8 +60,9 @@ jobs:
       - name: Check it
         run: |
           curl --silent --fail-with-body http://127.0.0.1:3000/health | jq --exit-status --arg ref "$GIT_REF" '.status == "UP" and .build.gitRef == $ref'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://127.0.0.1:3000/)" = "302 http://127.0.0.1:3000/password?returnUrl=%2F"
-          page="$(curl --silent --fail-with-body http://127.0.0.1:3000/password)"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://127.0.0.1:3000/)" = "302 http://127.0.0.1:3000/sign-in"
+          page="$(curl --silent --fail-with-body http://127.0.0.1:3000/sign-in)"
+          grep --quiet 'name="_csrf"' <<<"$page"
           stylesheet="$(grep --only-matching --extended-regexp '/assets/css/index\.[A-Z0-9]+\.css' <<<"$page")"
           curl --silent --fail --output /dev/null "http://127.0.0.1:3000$stylesheet"
 

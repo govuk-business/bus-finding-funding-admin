@@ -25,7 +25,7 @@ export default function setUpStaticResources(): Router {
   // Don't cache dynamic resources
   router.use(noCache())
 
-  // A file that is missing is an error, and not a reason to ask for the password
+  // A file that is missing is an error, and not a reason to ask someone to sign in
   router.use('/assets', (_req, _res, next) => next(createError(404, 'Not found')))
 
   return router

@@ -1,9 +1,26 @@
+import type { ChangedScheme } from '../../data/fundingData/types'
+import type { FormValues } from '../../schemes/form'
 import type { Level } from '../../signIn/staffList'
 
 declare module 'express-session' {
   interface SessionData {
     /** Who is signed in, and when they signed in. The level is read from the list on every request */
     signedIn: { ref: string; email: string; at: number }
+    /** A change to one scheme, between the check page and saving it. See server/routes/schemeChanges.ts */
+    schemeChange?: {
+      id: string
+      /** The version the change was made to */
+      version: number
+      /** What the person entered, to show again if the API finds a problem */
+      sent: FormValues
+      scheme: ChangedScheme
+      /** The page it was made on */
+      from: 'change' | 'close'
+      /** New for each change, so that a check page for an earlier change, in another tab, cannot save this one */
+      checkId: string
+    }
+    /** The scheme whose change was just saved, for its page to say so once */
+    schemeSaved?: string
   }
 }
 

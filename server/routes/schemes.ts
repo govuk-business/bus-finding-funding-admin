@@ -67,8 +67,13 @@ export default function schemeRoutes({ fundingData }: Services): Router {
     const [origins, lists] = await Promise.all([fundingData.listSchemeOrigins({ id }), fundingData.getLists()])
     const origin = origins.schemes.find(scheme => scheme.id === id)
     const { scheme } = held
+    // Said once, on the page shown after the change is saved
+    const saved = req.session.schemeSaved === id
+    if (saved) delete req.session.schemeSaved
     res.render('pages/schemes/scheme', {
       scheme,
+      saved,
+      closed: scheme.status === 'closed-cyclical' || scheme.status === 'closed-permanent',
       version: held.version,
       origin: originShown(origin?.origin),
       sourceType: nameOf('sourceTypes', origin?.sourceType, lists),

@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, and pages to find a scheme and see its history. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to change or close one. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -123,7 +123,7 @@ Staff sign in with a code sent to their work email address, as decided in [appli
 There are two levels:
 
 - **view**: see the schemes as they are published.
-- **change**: the same, and upload a workbook, save changes and see the history of a scheme.
+- **change**: the same, and upload a workbook, change or close a scheme, save changes and see the history of a scheme.
 
 The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person: a short reference that is logged instead of the address, the address, and the level. For example, with made-up people:
 
@@ -189,6 +189,17 @@ At `/schemes`, anyone signed in can find a scheme by part of its name or its ID.
 A scheme's page, `/schemes/:id`, shows what Find funding shows for it, where it came from, how it was found and its version. The labels and the way each value is written out are in `server/schemes/display.ts`, which the workbook check uses too.
 
 Its history, `/schemes/:id/history`, needs the change level, because it can hold the work email address of each person who made a change. It shows each version, newest first: when the change was made, through which service, by whom, and what changed. What the scheme said after each change can be opened under each version. The API on Heroku does not record who made each change, so the history says "Not recorded".
+
+## Changing or closing a scheme
+
+Someone with the change level can change a scheme at `/schemes/:id/change`, or close it at `/schemes/:id/close`. Both go to a check page that shows what will change, and nothing is saved until they confirm.
+
+- The form is one page, in sections. A scheme's type cannot change, so the form has only the details for its own type. Local authorities are typed one to a line, by name or code, and a county stands for all of its districts.
+- The form checks only what it must to build a scheme: that what is needed is there, that dates are real dates and that amounts are whole numbers. The API checks every rule when the change is saved. Each problem it finds is shown next to its field, with what the person entered.
+- A property whose fields are sent back as they were keeps its value exactly as the API held it. So a change to one thing changes nothing else, and a scheme held for a whole county stays held that way. The code is in `server/schemes/form.ts`.
+- Closing a scheme sets its status, records the status as checked today, and names the scheme that replaces it, if there is one. A closed scheme stays in the list.
+- The change is saved with the version the person started from. If someone else has changed the scheme since, nothing is saved: the person is told, and shown the latest version to make their change again.
+- Between the check and the save, the change is held in the person's session. A second press of the save button does not save it twice.
 
 ## Loading a workbook
 

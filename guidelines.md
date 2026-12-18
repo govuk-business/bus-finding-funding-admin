@@ -22,7 +22,7 @@ How the Funding admin is put together, and the conventions to follow when changi
 | `server/routes` | The pages. Read the request, call a service, show a page. No rules |
 | `server/services` | The rules |
 | `server/data` | The clients for other services, such as the funding data API |
-| `server/schemes` | How a scheme's values are shown to people |
+| `server/schemes` | How a scheme's values are shown to people, and the form that changes one |
 | `server/workbook` | Reading the funding workbook, turning its rows into schemes, and checking what they would change |
 | `server/utils` | Small functions used in more than one place |
 | `server/views/pages`, `server/views/partials` | The pages, and the parts they share |

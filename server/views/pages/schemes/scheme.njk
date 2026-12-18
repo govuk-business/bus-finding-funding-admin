@@ -2,6 +2,7 @@
 
 {% from "govuk/components/back-link/macro.njk" import govukBackLink %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "../../partials/lines.njk" import lines %}
 
 {% set pageTitle = scheme.name %}
@@ -13,6 +14,13 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
+      {% if saved %}
+        {{ govukNotificationBanner({
+          type: "success",
+          html: '<p class="govuk-notification-banner__heading">The change is saved</p><p class="govuk-body">Find funding shows it within 5 minutes.</p>'
+        }) }}
+      {% endif %}
+
       <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
       <h1 class="govuk-heading-l">{{ scheme.name }}</h1>
 
@@ -25,7 +33,13 @@
       }) }}
 
       {% if user.level == "change" %}
-        <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/history">See the history of this scheme</a></p>
+        <ul class="govuk-list">
+          <li><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/change">Change this scheme</a></li>
+          {% if not closed %}
+            <li><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/close">Close this scheme</a></li>
+          {% endif %}
+          <li><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}/history">See the history of this scheme</a></li>
+        </ul>
       {% endif %}
 
       <h2 class="govuk-heading-m">What Find funding shows</h2>

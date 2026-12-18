@@ -1,0 +1,58 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set pageTitle = "Check the changes to " + scheme.name %}
+{% set editPage = "/schemes/" + (scheme.id | urlencode) + ("/close" if from == "close" else "/change") + "?from=check" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Back", href: editPage }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l app-break-anywhere">{{ scheme.id }}</span>
+      <h1 class="govuk-heading-l">Check the changes to {{ scheme.name }}</h1>
+
+      {% if changes | length %}
+        <table class="govuk-table">
+          <caption class="govuk-table__caption govuk-visually-hidden">What will change</caption>
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Item</th>
+              <th scope="col" class="govuk-table__header">Now</th>
+              <th scope="col" class="govuk-table__header">After the change</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for change in changes %}
+              <tr class="govuk-table__row">
+                <th scope="row" class="govuk-table__header">{{ change.label }}</th>
+                <td class="govuk-table__cell">{{ lines(change.before) }}</td>
+                <td class="govuk-table__cell">{{ lines(change.after) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        <p class="govuk-body">Nothing is saved until you save the changes. Find funding shows them within 5 minutes.</p>
+
+        <form method="post" action="/schemes/{{ scheme.id | urlencode }}/save" novalidate>
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+          <input type="hidden" name="check" value="{{ checkId }}">
+          {{ govukButton({ text: "Save the changes", preventDoubleClick: true }) }}
+        </form>
+
+        <p class="govuk-body"><a class="govuk-link" href="{{ editPage }}">Change something else</a></p>
+      {% else %}
+        <p class="govuk-body">You have not changed anything that is shown, so there is nothing to save.</p>
+        <p class="govuk-body"><a class="govuk-link" href="{{ editPage }}">Go back and make a change</a></p>
+      {% endif %}
+
+      <p class="govuk-body"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">Cancel and go back to the scheme</a></p>
+    </div>
+  </div>
+{% endblock %}

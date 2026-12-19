@@ -291,11 +291,12 @@ describe('closing a scheme', () => {
     const back = await agent.get(`/schemes/${loan.id}/close?from=check`).expect(200)
     expect(back.text).toMatch(/value="closed-permanent" checked/)
     await agent.post(`/schemes/${loan.id}/save`).type('form').send(saveForm(check.text)).expect(303)
-    jest.useRealTimers()
 
     const { scheme } = (await fundingData.getScheme(loan.id))!
     expect(scheme).toMatchObject({ status: 'closed-permanent', statusCheckedOn: '2026-12-18', replacedBy: replacement })
+    // Before the clock is put back, because a sign-in made on the date set would otherwise have ended
     const list = await agent.get('/schemes').expect(200)
+    jest.useRealTimers()
     expect(list.text).toContain('Closed permanently')
   })
 

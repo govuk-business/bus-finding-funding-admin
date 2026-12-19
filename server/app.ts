@@ -8,6 +8,7 @@ import setUpHttpsRedirect from './middleware/setUpHttpsRedirect'
 import setUpRequestLog from './middleware/setUpRequestLog'
 import setUpWebRequestParsing from './middleware/setUpRequestParsing'
 import setUpStaticResources from './middleware/setUpStaticResources'
+import setUpStoreCheck from './middleware/setUpStoreCheck'
 import setUpWebSecurity from './middleware/setUpWebSecurity'
 import routes from './routes'
 import type { Services } from './services'
@@ -27,10 +28,12 @@ export default function createApp(services: Services): express.Application {
   nunjucksSetup(app)
   app.use(setUpWebSecurity())
   // Before the redirect to HTTPS, because Kubernetes checks the website's health with plain HTTP
-  app.use(setUpHealthChecks(services.applicationInfo))
+  app.use(setUpHealthChecks(services.applicationInfo, services.healthComponents))
   app.use(setUpHttpsRedirect())
   app.use(setUpStaticResources())
   app.use(setUpWebRequestParsing())
+  // Every route after this needs Redis, where sessions are kept, when it is used
+  app.use(setUpStoreCheck(services.redis))
   // Every route after this needs someone signed in. See server/signIn
   app.use(setUpSignIn(services))
 

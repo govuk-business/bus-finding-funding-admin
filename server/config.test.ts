@@ -11,6 +11,7 @@ const deployed = {
   STAFF_LIST: '[]',
   NOTIFY_API_KEY: 'key',
   NOTIFY_SIGN_IN_TEMPLATE_ID: 'template',
+  REDIS_URL: 'rediss://redis.example.com:6379',
 }
 
 function configFrom(env: Record<string, string>): typeof config {
@@ -43,6 +44,7 @@ describe('config', () => {
     'STAFF_LIST',
     'NOTIFY_API_KEY',
     'NOTIFY_SIGN_IN_TEMPLATE_ID',
+    'REDIS_URL',
   ])('does not start without %s when it is deployed', name => {
     expect(() => configFrom({ ...deployed, [name]: '' })).toThrow(`Missing env var ${name}`)
   })
@@ -56,6 +58,11 @@ describe('config', () => {
     jest.isolateModules(() => {
       expect(() => jest.requireActual('../logger')).toThrow(`Invalid ${name}`)
     })
+  })
+
+  it('checks the certificates of an encrypted connection to Redis, except on Heroku, whose certificates cannot be', () => {
+    expect(configFrom(deployed).redis.checkCertificates).toBe(true)
+    expect(configFrom({ ...deployed, DYNO: 'web.1' }).redis.checkCertificates).toBe(false)
   })
 
   it.each([

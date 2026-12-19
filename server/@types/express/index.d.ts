@@ -4,8 +4,12 @@ import type { Level } from '../../signIn/staffList'
 
 declare module 'express-session' {
   interface SessionData {
-    /** Who is signed in, and when they signed in. The level is read from the list on every request */
-    signedIn: { ref: string; email: string; at: number }
+    /**
+     * Who is signed in, and when they signed in: their reference in the list, and a fingerprint of their address, so that
+     * the session stops working if the reference is given to someone else. The address is never held in a session. The
+     * level is read from the list on every request
+     */
+    signedIn: { ref: string; address: string; at: number }
     /** A change to one scheme, between the check page and saving it. See server/routes/schemeChanges.ts */
     schemeChange?: {
       id: string

@@ -4,8 +4,13 @@ import createApp from '../../app'
 import type { ApplicationInfo } from '../../applicationInfo'
 import config from '../../config'
 import FakeFundingData from '../../data/fundingData/fakeFundingData'
+import { redisHealth } from '../../data/redisClient'
+import type { Stores } from '../../services'
 import FakeNotify from '../../signIn/fakeNotify'
+import SessionStore from '../../signIn/sessionStore'
 import { StaffList, type Level, type StaffMember } from '../../signIn/staffList'
+import MemoryPendingUploads from '../../workbook/memoryPendingUploads'
+import type { Upload } from '../../workbook/upload'
 
 const applicationInfo: ApplicationInfo = {
   applicationName: 'bus-finding-funding-admin',
@@ -27,16 +32,31 @@ export interface TestServices {
   staffList?: StaffList
   notify?: FakeNotify
   fundingData?: FakeFundingData
+  /** Where sessions and checked workbooks are kept. New ones in memory unless given, as on a laptop */
+  stores?: Stores
+  /** As the API on Heroku, unless given */
+  keepWhoChecked?: boolean
+}
+
+/** New, empty stores in memory */
+export function memoryStores(): Stores {
+  return { sessionStore: new SessionStore(), pendingUploads: new MemoryPendingUploads<Upload>() }
 }
 
 /** The whole website, with the settings given. Call `resetConfig` after each test */
 export function appWithAllRoutes(settings: Partial<typeof config> = {}, services: TestServices = {}): Application {
   Object.assign(config, structuredClone(originalConfig), settings)
+  const { sessionStore, pendingUploads, redis } = services.stores ?? memoryStores()
   return createApp({
     applicationInfo,
     staffList: services.staffList ?? new StaffList(JSON.stringify(Object.values(testStaff))),
     notify: services.notify ?? new FakeNotify(),
     fundingData: services.fundingData ?? new FakeFundingData(),
+    sessionStore,
+    pendingUploads,
+    redis,
+    healthComponents: redis ? [redisHealth(redis)] : [],
+    keepWhoChecked: services.keepWhoChecked ?? false,
   })
 }
 

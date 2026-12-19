@@ -287,6 +287,13 @@ describe('converting the funding workbook', () => {
     expect(ready[0].scheme).not.toHaveProperty('whoCanApply')
   })
 
+  it('keeps who checked the scheme only when asked to, because it is a person', () => {
+    const workbook = oneRow('Loans', { verified_by: 'A Person' })
+
+    expect(convertWorkbook(workbook, lists).ready[0].scheme.checkedBy).toBe('A Person')
+    expect(convertWorkbook(workbook, lists, { keepWhoChecked: false }).ready[0].scheme.checkedBy).toBeNull()
+  })
+
   it('does not load a scheme replaced by itself, or by a scheme that is replaced by one that cannot be loaded', () => {
     const row = (sheetRow: number, id: string, successor: string | null, values: Record<string, Cell> = {}) =>
       oneRow('Loans', { scheme_id: id, successor_id: successor, ...values }).rows.map(r => ({ ...r, row: sheetRow }))

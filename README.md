@@ -9,6 +9,7 @@ It reads and changes schemes through the [funding data API](https://github.com/g
 ## Documentation
 
 - New to this repository? Start with [Getting started](docs/getting-started.md).
+- How the Funding admin works, how it fits with Find funding and the funding data API, and how it changes schemes: [Architecture](docs/architecture.md).
 - Changing the code? Read the [guidelines](guidelines.md).
 - This README is the reference for settings, logs and deployment.
 

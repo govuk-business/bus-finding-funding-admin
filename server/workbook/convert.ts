@@ -467,7 +467,12 @@ function withoutBlanks(scheme: SchemeInSet): SchemeInSet {
   return Object.fromEntries(Object.entries(scheme).filter(([, value]) => value !== undefined)) as SchemeInSet
 }
 
-export function convertWorkbook({ rows, columns }: Workbook, lists: Lists): Conversion {
+/**
+ * Turns the workbook's rows into schemes. With `keepWhoChecked` false, `verified_by` is read but not kept, as when the API
+ * does not record who made each change: the API would not keep it, and it is a person's name, so it is not held while
+ * the workbook waits to be confirmed.
+ */
+export function convertWorkbook({ rows, columns }: Workbook, lists: Lists, { keepWhoChecked = true } = {}): Conversion {
   const allowed = allowedFrom(lists)
   const converted = rows.map(row => ({ row, ...convertRow(row, allowed) }))
 
@@ -515,7 +520,11 @@ export function convertWorkbook({ rows, columns }: Workbook, lists: Lists): Conv
     rowCount: rows.length,
     ready: converted
       .filter(({ problems }) => !problems.length)
-      .map(({ row, scheme }) => ({ sheet: row.sheet, row: row.row, scheme: withoutBlanks(scheme) })),
+      .map(({ row, scheme }) => ({
+        sheet: row.sheet,
+        row: row.row,
+        scheme: withoutBlanks(keepWhoChecked ? scheme : { ...scheme, checkedBy: null }),
+      })),
     rejected: converted
       .filter(({ problems }) => problems.length)
       .map(({ row, scheme, problems }) => ({

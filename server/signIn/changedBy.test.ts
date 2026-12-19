@@ -7,6 +7,7 @@ import { askForCode, csrfTokenIn, enterCode, testStaff } from '../routes/testuti
 import { currentChangedBy, setChangedBy } from '../utils/requestContext'
 import nunjucksSetup from '../utils/nunjucksSetup'
 import FakeNotify from './fakeNotify'
+import SessionStore from './sessionStore'
 import setUpSignIn from './setUpSignIn'
 import { StaffList } from './staffList'
 
@@ -25,7 +26,13 @@ function appThatSaysWhoIsSignedIn() {
   app.use(setUpRequestLog())
   nunjucksSetup(app)
   app.use(setUpWebRequestParsing())
-  app.use(setUpSignIn({ staffList: new StaffList(JSON.stringify(Object.values(testStaff))), notify }))
+  app.use(
+    setUpSignIn({
+      staffList: new StaffList(JSON.stringify(Object.values(testStaff))),
+      notify,
+      sessionStore: new SessionStore(),
+    }),
+  )
   const who = (_req: express.Request, res: express.Response) => {
     // Waits first, as a page does when it calls the API, to show the person is still known afterwards
     setImmediate(() => res.send(currentChangedBy() ?? 'nobody'))

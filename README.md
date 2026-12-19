@@ -20,7 +20,8 @@ What is different, and why:
 
 | HMPPS template | Here |
 | -------------- | ---- |
-| Sign-in with HMPPS Auth, with sessions, protection for forms (CSRF) and Redis | Sign-in with a code sent by email, as decided in [application ADR-009](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6139183105). Sessions are kept in memory, not Redis, because one copy of the website runs. Forms are protected in the same way as the template. See [Signing in](#signing-in) |
+| Sign-in with HMPPS Auth, with sessions, protection for forms (CSRF) and Redis | Sign-in with a code sent by email, as decided in [application ADR-009](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6139183105). Sessions are kept in Redis with `connect-redis`, as in the template, and so are checked workbooks. Forms are protected in the same way as the template. See [Signing in](#signing-in) and [Where things are kept](#where-things-are-kept) |
+| Redis settings `REDIS_ENABLED`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_AUTH_TOKEN` and `REDIS_TLS_ENABLED` | One setting, `REDIS_URL`, which Heroku sets, as Find funding has. On Kubernetes it is made from the ElastiCache secret |
 | Audit events and Azure Application Insights | Left out. They are HMPPS services |
 | Logs as plain text, with the address and the error message | Logs as JSON, without anything a person typed. See [Logs](#logs) |
 | Playwright tests in a browser | To be added with the first page that has a form |
@@ -42,13 +43,20 @@ To sign in, use `change@example.com` or `view@example.com`. No email is sent fro
 
 To change a setting, copy `.env.example` to `.env`.
 
+Sessions and checked workbooks are kept in memory on a laptop, so you sign in again each time the website restarts. To keep them in Redis, as on Heroku, start it with Docker and set `REDIS_URL`:
+
+```sh
+docker compose up --detach --wait redis
+REDIS_URL=redis://localhost:6379 npm run start:dev
+```
+
 ### Run it in Docker
 
 ```sh
 docker compose up --build
 ```
 
-This builds and runs the same image as Heroku, with made-up settings. It cannot send a sign-in code unless you set `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` in `.env`, so use `npm run start:dev` to try the pages.
+This builds and runs the same image as Heroku, with Redis and made-up settings. It cannot send a sign-in code unless you set `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` in `.env`, so use `npm run start:dev` to try the pages.
 
 ## Checks
 
@@ -59,7 +67,14 @@ This builds and runs the same image as Heroku, with made-up settings. It cannot 
 | `npm test` | Runs the tests |
 | `npm run build` | Builds the website into `dist` |
 
-GitHub Actions runs them all on every pull request, and builds and starts the container image.
+The tests that use Redis are skipped unless `TEST_REDIS_URL` is set. Without it, the same tests run with two copies of the website sharing memory. To run them all:
+
+```sh
+docker compose up --detach --wait redis
+TEST_REDIS_URL=redis://localhost:6379 npm test
+```
+
+GitHub Actions runs them all on every pull request, with its own Redis, and builds and starts the container image with Redis.
 
 ## Settings
 
@@ -72,6 +87,7 @@ The last column says where each will come from on Kubernetes, so that the move f
 | `SESSION_SECRET` | Yes | Signs the session cookie, and makes the fingerprint of each sign-in code. A long random value. Changing it signs everyone out | Secret |
 | `STAFF_LIST` | Yes | Who can sign in, and at which level. See [Who can sign in](#who-can-sign-in). It holds email addresses, so it is personal data | Secret |
 | `NOTIFY_API_KEY` | Yes | A GOV.UK Notify API key, to send sign-in codes. On a laptop without one, the code is written in the log | Secret |
+| `REDIS_URL` | Yes | Where sessions and checked workbooks are kept. Set by the Heroku Redis add-on, which changes it during maintenance, so never copy it. On a laptop without it, they are kept in memory. See [Where things are kept](#where-things-are-kept) | Secret, made from the ElastiCache secret's address and token, as `rediss://:token@address:6379` |
 | `FUNDING_API_URL` | | The address of the funding data API. On a laptop without it, made-up schemes are used. When deployed without it, the website starts, but pages that need the API say to try again later. Set by the API's **Issue a token** workflow | Value for each environment |
 | `FUNDING_API_TOKEN` | | The website's token, with the write role. Needed when `FUNDING_API_URL` is set. Set by the API's **Issue a token** workflow, and never seen by anyone | Secret |
 | `RECORD_WHO_MADE_CHANGES` | | `true` to send the signed-in person's address with each change. The same setting as the API's, and set the same way: off on Heroku, where the API does not record it | Value for each environment |
@@ -91,7 +107,7 @@ Use the same name for a setting as the funding data API, if it has one that mean
 | Address | What it says |
 | ------- | ------------ |
 | `/ping` | The website is running. For Kubernetes to call, to decide whether to restart it or send it requests |
-| `/health` | The website and the services it needs are working, and the commit that was deployed |
+| `/health` | The website and the services it needs are working, and the commit that was deployed. It checks Redis, and says `DOWN` if Redis does not answer within 2 seconds |
 | `/info` | What was deployed |
 
 None needs anyone to sign in. All answer plain HTTP, which is what Kubernetes sends.
@@ -112,7 +128,8 @@ Staff sign in with a code sent to their work email address, as decided in [appli
 
 - A person enters their address. If it is on the list, a 6-digit code is sent by GOV.UK Notify. The page says the same thing, as quickly, whether or not it is.
 - The code works once, for 10 minutes, and only in the browser that asked for it. After five wrong tries, a new code is needed. An address can be sent 3 codes in 15 minutes, and one visitor can ask for 10.
-- Only a fingerprint of the code is kept. Codes, sessions and limits are kept in memory, so everyone signs in again when the website restarts. Each holds at most 10,000 entries, forgetting the oldest first, so that visitors who never sign in cannot fill the memory. A visitor only gets a session when they are shown the sign-in form.
+- Only a fingerprint of the code is kept. Sessions are kept in Redis, so a person stays signed in when the website restarts or is deployed, on any copy of it. A session holds the person's reference from the list and a fingerprint of their address, never the address. A visitor only gets a session when they are shown the sign-in form.
+- Codes and limits are kept in memory, each holding at most 10,000 entries, forgetting the oldest first, so that visitors who never sign in cannot fill the memory. A restart means asking for a new code. If more than one copy of the website runs before a sign-in service replaces this, they need to move to Redis too, or a code asked for on one copy will not work on another.
 - The page to go back to after signing in is carried in the address, and must be a page on this website.
 - A sign-in lasts 8 hours, however busy the person is. **Sign out** is a button in the header of every page. It is a form, so that another website cannot sign a person out.
 - Every page except the health checks, files and the sign-in pages needs someone signed in. Every route also says which level it needs, with `needs('view')` or `needs('change')`, and a test fails if one does not.
@@ -143,7 +160,7 @@ To add someone, change their level or take them off:
 1. In the Heroku dashboard, open the app `finding-funding-curation`, then **Settings > Config Vars**, and edit `STAFF_LIST`. Keep each person's reference the same when changing their level.
 2. While the Notify service is in trial mode, it only sends to its team and its guest list. Add a new person's address to the guest list under **Settings > Guest list** in Notify, and take it off when they leave the list here.
 
-Saving a setting restarts the website, so the change applies at once and everyone signs in again.
+The list is read on every page, so a change applies at once: a person taken off it cannot use the website, even with a session in Redis. Saving a setting restarts the website, but people stay signed in.
 
 ### The sign-in email
 
@@ -248,15 +265,32 @@ When the person confirms, the rows and the schemes they chose to close are sent 
 
 ### Where a checked workbook is held
 
-What was read from the workbook is held in the website's memory between the check and the save, one for each session, in `server/workbook/pendingUploads.ts`:
+What was read from the workbook is held in Redis between the check and the save, one for each session. The code is in `server/workbook/pendingUploads.ts` and the files beside it.
 
-- It is kept for 30 minutes after the check. After that, the person uploads the workbook again.
-- At most 20 are held. When that is full, the oldest is forgotten.
+- It is kept for 30 minutes after the check. After that, the person uploads the workbook again. A restart of the website does not lose it.
 - Once it is saved, only the counts and the list of problems are kept, for another 30 minutes, so that the person sees the result.
-- It is lost when the website restarts, as sessions are.
-- It holds the name of whoever last checked each scheme, from `verified_by`, so it is never logged or written to disk.
+- Starting a save is one step in Redis, so a second click, even one sent to another copy of the website, sends nothing. If a save has not ended after 5 minutes, because the website stopped during it, the person can save again. Each save has its own token, so one that ends late cannot undo a later one, and the API refuses a change to a version that has changed since, so a scheme cannot be changed twice even then.
+- `verified_by` is a person's name. It is only held while `RECORD_WHO_MADE_CHANGES` is on. On Heroku it is off, so it is read and then dropped, as the API would drop it.
+- On a laptop without `REDIS_URL`, it is held in memory, at most 20 at once.
 
-On AWS, where more than one copy of the website may run, it moves to the same shared store as the sessions.
+## Where things are kept
+
+The website holds no funding data: the schemes are in the funding data API. It keeps these, and nothing on disk:
+
+| What | Where | For how long |
+| ---- | ----- | ------------ |
+| Sessions: who is signed in, the form token, and a change to one scheme between its check and its save | Redis, under `funding-admin:session:` | 30 minutes for a visitor who has not signed in. 8 hours from signing in |
+| Checked workbooks | Redis, under `funding-admin:workbook:` | 30 minutes from the check, and 30 minutes from the save |
+| Sign-in codes and limits | Memory | 10 and 15 minutes |
+| Which changes to one scheme are being saved, so that a second click does not send one again | Memory | 10 minutes |
+
+No email address is held in Redis. Redis on Heroku is the Heroku Redis Mini plan on the app `finding-funding-curation`, which holds 25MB. A session takes less than 1KB, and a checked workbook about 1.5KB for each row, so up to 3MB for the largest that can be loaded. It does not keep its data if Redis itself restarts, for example during Heroku's maintenance: people then sign in again, and check their workbook again. A restart or deploy of the website does not touch it.
+
+What is in memory is only for this copy of the website. If more than one copy runs before a sign-in service replaces the codes, move the codes, limits and changes being saved to Redis too. Until then, a second click that reaches another copy can be told that someone else changed the scheme. Nothing is saved twice, because the API refuses a change to a version that has changed since.
+
+If Redis cannot be reached, every page except the health checks and files is the error page at once, the log says Redis could not be reached, and `/health` says `DOWN`, so a deploy is rolled back. The website connects again by itself, trying again every 30 seconds at most.
+
+Heroku Redis needs an encrypted connection, but its certificates cannot be checked against a certificate authority, so, as Heroku's instructions say, the website does not check them on Heroku. It does everywhere else.
 
 ## Deploy to Heroku
 
@@ -271,9 +305,10 @@ To deploy again without a code change, run the **Test and deploy** workflow by h
 This only needs doing once, by someone with access to the Heroku app and admin access to this repository.
 
 1. Set the app to run container images: `heroku stack:set container -a finding-funding-curation`.
-2. Under **Settings > Config Vars**, set `SESSION_SECRET` to a long random value, `STAFF_LIST`, `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` as described in [Signing in](#signing-in), and `ENVIRONMENT_NAME` to `Prototype`. Remove any other settings, because a setting there replaces the one in the image. The demonstration's settings were removed when the app was reused.
-3. Check that `heroku ps -a finding-funding-curation` shows one `web` process and nothing else.
-4. In this repository, under **Settings > Environments > heroku**, add a Heroku API key that can deploy the app as a secret called `HEROKU_API_KEY`. The environment is limited to the `main` branch.
+2. Add Redis: `heroku addons:create heroku-redis:mini -a finding-funding-curation`. It sets `REDIS_URL`. This was done on 19 December 2026.
+3. Under **Settings > Config Vars**, set `SESSION_SECRET` to a long random value, `STAFF_LIST`, `NOTIFY_API_KEY` and `NOTIFY_SIGN_IN_TEMPLATE_ID` as described in [Signing in](#signing-in), and `ENVIRONMENT_NAME` to `Prototype`. Remove any other settings, except `REDIS_URL`, because a setting there replaces the one in the image. The demonstration's settings were removed when the app was reused.
+4. Check that `heroku ps -a finding-funding-curation` shows one `web` process and nothing else.
+5. In this repository, under **Settings > Environments > heroku**, add a Heroku API key that can deploy the app as a secret called `HEROKU_API_KEY`. The environment is limited to the `main` branch.
 
 ## Licence
 

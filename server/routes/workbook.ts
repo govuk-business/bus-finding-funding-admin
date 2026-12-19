@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
 import logger from '../../logger'
 import FundingDataError from '../data/fundingData/fundingDataError'
-import type { ChangeSetResult } from '../data/fundingData/types'
 import { FILE_FIELD, MOST_UPLOAD_BYTES } from '../middleware/uploads'
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
@@ -16,44 +15,14 @@ import {
   type Closure,
 } from '../workbook/changes'
 import { convertWorkbook, problemsReport, type Conversion } from '../workbook/convert'
-import PendingUploads from '../workbook/pendingUploads'
 import { readWorkbook, WorkbookError } from '../workbook/readWorkbook'
+import type { CheckedUpload, Upload } from '../workbook/upload'
 
 /** The list of problems is kept until the next check, up to this size */
 export const MOST_PROBLEMS_KEPT = 200 * 1024
 
 const TOO_LARGE = `The file must be smaller than ${MOST_UPLOAD_BYTES / 1024 / 1024}MB`
 const CLOSURES = new Set<string>(['closed-cyclical', 'closed-permanent'])
-
-/** A checked workbook, held until the person confirms it, and while it is being saved. See PendingUploads */
-interface CheckedUpload {
-  /** New for each check, so that a page from an earlier check cannot save this one */
-  id: string
-  fileName: string
-  /** What was read from the workbook, to check again if the published schemes change before it is saved */
-  read: Conversion
-  check: Check
-  /** The list of problems to download, if there are any */
-  problems?: string
-  state: 'checked' | 'saving'
-  /** The workbook was checked again, because the published schemes changed between the check and the save */
-  checkedAgain?: boolean
-  /** Why the API refused to save it, and the choices the person had made */
-  refused?: { reasons: string[]; choices: Record<string, string> }
-}
-
-/** A saved workbook: only what the page that confirms it needs. The schemes are no longer held */
-interface SavedUpload {
-  id: string
-  fileName: string
-  problems?: string
-  state: 'saved'
-  saved: ChangeSetResult['counts']
-}
-
-type Upload = CheckedUpload | SavedUpload
-
-const MINUTE = 60 * 1000
 
 /** The name of the file, to show. It is not used for anything else */
 function shownName(name: string): string {
@@ -95,12 +64,17 @@ function closuresChosen(body: Record<string, unknown>, check: Check): Map<string
 /**
  * Loading a workbook: upload it, see what it would change in the published schemes and which rows cannot be loaded, then
  * confirm to save it. The file is read in memory and not kept. What was read from it is held until it is saved, for 30
- * minutes at most: see PendingUploads.
+ * minutes at most, in Redis when it is deployed: see server/workbook/pendingUploads.ts.
  */
-export default function workbookRoutes({ fundingData }: Services): Router {
+export default function workbookRoutes({ fundingData, pendingUploads: uploads, keepWhoChecked }: Services): Router {
   const router = Router()
-  const uploads = new PendingUploads<Upload>()
-  setInterval(() => uploads.prune(), 5 * MINUTE).unref()
+
+  /** The upload held for this session. It says "saving" while a save that started is not over */
+  const held = async (req: Request): Promise<Upload | undefined> => {
+    const found = await uploads.get(req.sessionID)
+    if (found?.saving && found.value.state === 'checked') return { ...found.value, state: 'saving' }
+    return found?.value
+  }
 
   const showUploadPage = (res: Response, fileError?: string) => {
     res.status(fileError ? 400 : 200).render('pages/workbook/upload', { fileError, fileField: FILE_FIELD })
@@ -150,7 +124,7 @@ export default function workbookRoutes({ fundingData }: Services): Router {
     }
 
     const lists = await fundingData.getLists()
-    const read = convertWorkbook(workbook, lists)
+    const read = convertWorkbook(workbook, lists, { keepWhoChecked })
     if (read.ready.length > MOST_CHANGES) {
       showUploadPage(
         res,
@@ -160,7 +134,7 @@ export default function workbookRoutes({ fundingData }: Services): Router {
       return
     }
     const check = await checkWorkbook(fundingData, read, lists)
-    uploads.put(req.sessionID, newUpload(shownName(file.originalname), read, check))
+    await uploads.put(req.sessionID, newUpload(shownName(file.originalname), read, check))
     logger.info(
       {
         'workbook.rows': read.rowCount,
@@ -174,8 +148,8 @@ export default function workbookRoutes({ fundingData }: Services): Router {
     res.redirect(303, '/workbook/check')
   })
 
-  router.get('/workbook/check', needs('change'), (req, res) => {
-    const upload = uploads.get(req.sessionID)
+  router.get('/workbook/check', needs('change'), async (req, res) => {
+    const upload = await held(req)
     if (!upload) {
       res.redirect('/workbook')
       return
@@ -189,19 +163,19 @@ export default function workbookRoutes({ fundingData }: Services): Router {
 
   router.post('/workbook/save', needs('change'), async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>
-    const upload = uploads.get(req.sessionID)
+    const upload = await held(req)
     if (!upload) {
       showUploadPage(res, 'The check of the workbook has ended, and nothing was saved. Upload the workbook again')
-      return
-    }
-    // A page from an earlier check. The person sees the latest one instead
-    if (body.upload !== upload.id) {
-      res.redirect(303, '/workbook/check')
       return
     }
     // A second click on the button, or the page sent again: the first one is saving it, or has saved it
     if (upload.state !== 'checked') {
       res.redirect(303, '/workbook/saved')
+      return
+    }
+    // A page from an earlier check. The person sees the latest one instead
+    if (body.upload !== upload.id) {
+      res.redirect(303, '/workbook/check')
       return
     }
 
@@ -225,13 +199,22 @@ export default function workbookRoutes({ fundingData }: Services): Router {
       return
     }
 
-    upload.state = 'saving'
-    upload.refused = undefined
-    // Replaced unless the person has checked another workbook meanwhile. Put back if it ended while saving
-    const replace = (next: Upload) => {
-      const held = uploads.get(req.sessionID)
-      if (held === undefined || held === upload) uploads.put(req.sessionID, next)
+    // In one step, so that a second click, or the page sent again, even to another copy of the website, sends nothing
+    const token = await uploads.startSaving(req.sessionID, upload.id)
+    if (!token) {
+      res.redirect(303, '/workbook/saved')
+      return
     }
+    // Each replaces this upload and ends its saving, unless the person has checked another workbook meanwhile, or
+    // another save has started. Put back if it ended while saving
+    const replace = (next: Upload) => uploads.replace(req.sessionID, upload.id, token, next)
+    const checkedAsItWas: CheckedUpload = { ...upload, state: 'checked', refused: undefined }
+    // After a failure, so that the person can try again. If that fails too, the failure to report is the first one, and
+    // the save can start again once SAVING_FOR has passed
+    const putBack = () =>
+      replace(checkedAsItWas).catch((err: unknown) => {
+        logger.error({ err }, 'A workbook could not be marked as no longer being saved')
+      })
     let result
     try {
       result = await fundingData.sendChangeSet(changesToSave(check, closures, today()))
@@ -241,31 +224,36 @@ export default function workbookRoutes({ fundingData }: Services): Router {
         // "saving" meanwhile, so that a second click waits rather than sending the old check
         try {
           const again = await checkWorkbook(fundingData, upload.read, await fundingData.getLists())
-          replace({ ...newUpload(upload.fileName, upload.read, again), checkedAgain: true })
-        } finally {
-          upload.state = 'checked'
+          await replace({ ...newUpload(upload.fileName, upload.read, again), checkedAgain: true })
+        } catch (checkError) {
+          await putBack()
+          throw checkError
         }
         logger.info('A workbook was checked again, because the published schemes changed before it was saved')
         res.redirect(303, '/workbook/check')
         return
       }
-      upload.state = 'checked'
       if (error instanceof FundingDataError && error.kind === 'problems') {
-        upload.refused = {
-          reasons: error.problems.map(problem =>
-            problem.schemeId ? `${problem.schemeId}: ${describeProblem(problem)}` : describeProblem(problem),
-          ),
-          choices,
-        }
+        await replace({
+          ...checkedAsItWas,
+          refused: {
+            reasons: error.problems.map(problem =>
+              problem.schemeId ? `${problem.schemeId}: ${describeProblem(problem)}` : describeProblem(problem),
+            ),
+            choices,
+          },
+        })
         res.redirect(303, '/workbook/check')
         return
       }
+      await putBack()
       throw error
     }
 
-    // Kept for another 30 minutes, so that the person sees that it was saved, but without the schemes
-    replace({
-      id: upload.id,
+    // Kept for another 30 minutes, so that the person sees that it was saved, but without the schemes. With a new ID, so
+    // that a second click that read the check before this save ended cannot start another
+    await replace({
+      id: randomUUID(),
       fileName: upload.fileName,
       problems: upload.problems,
       state: 'saved',
@@ -284,8 +272,8 @@ export default function workbookRoutes({ fundingData }: Services): Router {
     res.redirect(303, '/workbook/saved')
   })
 
-  router.get('/workbook/saved', needs('change'), (req, res) => {
-    const upload = uploads.get(req.sessionID)
+  router.get('/workbook/saved', needs('change'), async (req, res) => {
+    const upload = await held(req)
     if (!upload) {
       res.redirect('/workbook')
       return
@@ -297,8 +285,8 @@ export default function workbookRoutes({ fundingData }: Services): Router {
     res.render('pages/workbook/saved', { upload })
   })
 
-  router.get('/workbook/problems.txt', needs('change'), (req, res) => {
-    const problems = uploads.get(req.sessionID)?.problems
+  router.get('/workbook/problems.txt', needs('change'), async (req, res) => {
+    const problems = (await held(req))?.problems
     if (!problems) {
       res.redirect('/workbook')
       return

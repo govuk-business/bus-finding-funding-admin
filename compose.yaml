@@ -1,11 +1,26 @@
-# Runs the Funding admin in a container, built from the Dockerfile:
+# Runs the Funding admin in a container, built from the Dockerfile, with Redis:
 #
 #   docker compose up --build
 #
 # Then go to http://localhost:3000. The settings are made up, so no sign-in code
 # can be sent unless NOTIFY_API_KEY and NOTIFY_SIGN_IN_TEMPLATE_ID are set in .env.
 # To try the pages, use npm run start:dev, which writes the code in the log.
+#
+# To start only Redis, for the tests that use it or for npm run start:dev:
+#
+#   docker compose up --detach --wait redis
+#   TEST_REDIS_URL=redis://localhost:6379 npm test
+#   REDIS_URL=redis://localhost:6379 npm run start:dev
 services:
+  redis:
+    image: redis:8
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
   app:
     build:
       context: .
@@ -21,8 +36,12 @@ services:
       NOTIFY_SIGN_IN_TEMPLATE_ID: ${NOTIFY_SIGN_IN_TEMPLATE_ID:-not-a-real-template}
       # There is no HTTPS on a laptop.
       HTTPS_ONLY: "false"
+      REDIS_URL: redis://redis:6379
     ports:
       - "127.0.0.1:3000:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--output-document=-", "http://127.0.0.1:3000/health"]
       interval: 3s

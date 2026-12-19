@@ -43,3 +43,23 @@ describe('the funding data API the website uses', () => {
     expect(withSettings(true, 'https://api.test', '')).toThrow('FUNDING_API_TOKEN is needed too')
   })
 })
+
+describe('who checked each scheme in a workbook', () => {
+  it('is kept only when the API records who made each change', () => {
+    Object.assign(config, { fundingApi: { url: '', token: '', recordWhoMadeChanges: true } })
+    expect(services().keepWhoChecked).toBe(true)
+    Object.assign(config, { fundingApi: { url: '', token: '', recordWhoMadeChanges: false } })
+    expect(services().keepWhoChecked).toBe(false)
+  })
+})
+
+describe('where sessions and checked workbooks are kept', () => {
+  it('is memory on a laptop without REDIS_URL, and nothing else is checked for health', () => {
+    Object.assign(config, { redis: { url: '', checkCertificates: true } })
+    const made = services()
+
+    expect(made.redis).toBeUndefined()
+    expect(made.healthComponents).toEqual([])
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('REDIS_URL is not set'))
+  })
+})

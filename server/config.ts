@@ -43,6 +43,15 @@ export default {
       requiredInProduction,
     ),
   },
+  redis: {
+    // Where sessions and checked workbooks are kept, so that they survive a restart and are shared by every copy of the
+    // website. Heroku sets it. Without it on a laptop, they are kept in memory. See "Where things are kept" in README.md
+    url: get('REDIS_URL', '', requiredInProduction),
+    // Heroku Redis's certificates cannot be checked against a certificate authority, so Heroku's instructions are to
+    // turn that check off. Heroku sets DYNO on every process it runs. Elsewhere, such as ElastiCache on AWS, they are
+    // checked
+    checkCertificates: get('DYNO', '') === '',
+  },
   fundingApi: {
     // Without it on a laptop, made-up schemes are used. When deployed without it, pages that need the API say to try
     // again later, until the website has its token (FF-242)

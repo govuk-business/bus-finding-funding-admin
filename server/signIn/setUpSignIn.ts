@@ -1,15 +1,14 @@
 import express, { type Request, type Response, Router } from 'express'
-import session from 'express-session'
+import session, { type Store } from 'express-session'
 import { csrfSync } from 'csrf-sync'
 import logger from '../../logger'
 import config from '../config'
 import { isFileUpload, readUploads, refuseUploadsElsewhere } from '../middleware/uploads'
 import { setChangedBy } from '../utils/requestContext'
 import Challenges from './challenges'
-import { fingerprint, makeCode, sameFingerprint } from './codes'
+import { addressFingerprint, fingerprint, makeCode, sameFingerprint } from './codes'
 import type { Notify } from './notify'
 import RateLimit from './rateLimit'
-import SessionStore from './sessionStore'
 import { isEmailAddress, normaliseEmail, type StaffList } from './staffList'
 
 const MINUTE = 60 * 1000
@@ -34,6 +33,8 @@ export function safeReturnUrl(value: unknown): string {
 export interface SignInServices {
   staffList: StaffList
   notify: Notify
+  /** Redis when it is deployed, or memory on a laptop. See server/services/index.ts */
+  sessionStore: Store
 }
 
 /**
@@ -41,17 +42,16 @@ export interface SignInServices {
  * this folder. Pages ask only `res.locals.user`, with its `ref` and `level`, so that a sign-in service can replace this on
  * AWS without changing them.
  *
- * Sessions, codes and limits are kept in memory, each with a limit on its size. One copy of the website runs, and
- * everyone signs in again when it restarts. Changing STAFF_LIST restarts it, so a person taken off the list loses access
- * at once.
+ * Sessions are kept in Redis when it is deployed, so a person stays signed in when the website restarts, and every
+ * copy of it knows them. A session holds the person's reference and a fingerprint of their address, never the address.
+ * Codes and limits are kept in memory, each with a limit on its size: they last minutes, and a sign-in service replaces
+ * them on AWS. The list is read on every request, so a person taken off it loses access at once.
  */
-export default function setUpSignIn({ staffList, notify }: SignInServices): Router {
+export default function setUpSignIn({ staffList, notify, sessionStore: store }: SignInServices): Router {
   const router = express.Router()
   const { sessionSecret } = config.signIn
   const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: config.httpsOnly }
 
-  const store = new SessionStore()
-  setInterval(() => store.prune(), 10 * MINUTE).unref()
   const challenges = new Challenges()
 
   router.use(
@@ -197,7 +197,11 @@ export default function setUpSignIn({ staffList, notify }: SignInServices): Rout
         next(err)
         return
       }
-      req.session.signedIn = { ref: member.ref, email: member.email, at: Date.now() }
+      req.session.signedIn = {
+        ref: member.ref,
+        address: addressFingerprint(sessionSecret, member.email),
+        at: Date.now(),
+      }
       req.session.cookie.maxAge = SIGNED_IN_FOR
       logger.info({ 'user.id': member.ref }, 'Signed in')
       req.session.save(saveErr => (saveErr ? next(saveErr) : res.redirect(challenge.returnUrl)))
@@ -225,7 +229,13 @@ export default function setUpSignIn({ staffList, notify }: SignInServices): Rout
   router.use((req, res, next) => {
     const { signedIn } = req.session
     const member = signedIn ? staffList.findByRef(signedIn.ref) : undefined
-    if (signedIn && member && member.email === signedIn.email && Date.now() - signedIn.at < SIGNED_IN_FOR) {
+    if (
+      signedIn &&
+      member &&
+      typeof signedIn.address === 'string' &&
+      sameFingerprint(addressFingerprint(sessionSecret, member.email), signedIn.address) &&
+      Date.now() - signedIn.at < SIGNED_IN_FOR
+    ) {
       // The level comes from the list, not the session
       res.locals.user = { ref: member.ref, level: member.level }
       // For the funding data API module only, to send with a change. Pages never see it

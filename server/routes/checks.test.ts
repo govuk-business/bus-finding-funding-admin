@@ -37,6 +37,7 @@ function aDraft(): Draft {
     state: 'waiting-for-review',
     pages: [{ checkId: '1a2b3c4d-0000-4000-8000-000000000002', address: page, fetchedAt }],
     builtAt: '2026-12-22T10:02:00Z',
+    likelyMatches: { published: [], waitingForReview: [] },
     items: {
       name: {
         mark: 'clear',
@@ -376,6 +377,111 @@ describe('a draft', () => {
     const agent = await signedInWith(new FakeValidator(), 'view')
 
     await agent.get(`/drafts/${id}`).expect(404)
+  })
+
+  describe('schemes that may be the same', () => {
+    async function pageWith(likelyMatches: Draft['likelyMatches']) {
+      const validator = new FakeValidator()
+      validator.drafts.set(draftId, { ...aDraft(), likelyMatches })
+      const agent = await signedInWith(validator, 'view')
+      return decoded((await agent.get(`/drafts/${draftId}`).expect(200)).text)
+    }
+
+    it('shows published schemes and other drafts, with why, linked to each', async () => {
+      const text = await pageWith({
+        published: [
+          {
+            id: 'example-growth-grant',
+            name: 'Growth Grant <b>2027</b>',
+            provider: 'Example Council',
+            reason: 'same-address',
+          },
+        ],
+        waitingForReview: [
+          {
+            draftId: '1a2b3c4d-0000-4000-8000-000000000003',
+            name: null,
+            provider: null,
+            reason: 'similar-name',
+          },
+        ],
+      })
+
+      expect(text).toContain('href="/schemes/example-growth-grant"')
+      expect(text).toContain('Growth Grant &lt;b&gt;2027&lt;/b&gt;')
+      expect(text).toContain('Same page')
+      expect(text).toContain('href="/drafts/1a2b3c4d-0000-4000-8000-000000000003"')
+      expect(text).toContain('No name found')
+      expect(text).toContain('Similar name')
+      expect(text).not.toContain('None found on the published list')
+    })
+
+    it('says when none were found', async () => {
+      const text = await pageWith({ published: [], waitingForReview: [] })
+
+      expect(text).toContain('None found on the published list or among the drafts waiting for review.')
+      expect(text).not.toContain('could not be read')
+    })
+
+    it('are not looked for once the draft has been decided', async () => {
+      const validator = new FakeValidator()
+      validator.drafts.set(draftId, { ...aDraft(), state: 'approved', likelyMatches: null })
+      const agent = await signedInWith(validator, 'view')
+
+      const text = decoded((await agent.get(`/drafts/${draftId}`).expect(200)).text)
+
+      expect(text).toContain('Approved')
+      expect(text).not.toContain('Schemes that may be the same')
+    })
+
+    it('says when the published list could not be read', async () => {
+      const text = await pageWith({ published: null, waitingForReview: [] })
+
+      expect(text).toContain('The published list could not be read, so it was not looked at.')
+      expect(text).toContain('None found among the drafts waiting for review.')
+    })
+
+    it('shows other drafts, escaped, when the published list could not be read', async () => {
+      const text = await pageWith({
+        published: null,
+        waitingForReview: [
+          {
+            draftId: '1a2b3c4d-0000-4000-8000-000000000004',
+            name: 'Shop <i>Front</i> Grant',
+            provider: 'Example <b>Council</b>',
+            reason: 'something-new' as never,
+          },
+        ],
+      })
+
+      expect(text).toContain('The published list could not be read, so it was not looked at.')
+      expect(text).toContain('Shop &lt;i&gt;Front&lt;/i&gt; Grant')
+      expect(text).toContain('Example &lt;b&gt;Council&lt;/b&gt;')
+      expect(text).toContain('href="/drafts/1a2b3c4d-0000-4000-8000-000000000004"')
+      expect(text).toContain('something-new')
+      expect(text).not.toContain('>Published<')
+      expect(text).not.toContain('None found among')
+    })
+
+    it('shows only the published table when no other draft is alike', async () => {
+      const text = await pageWith({
+        published: [
+          { id: 'growth', name: 'Growth Grant', provider: 'Example Council', reason: 'same-provider-and-similar-name' },
+        ],
+        waitingForReview: [],
+      })
+
+      expect(text).toContain('Same provider and a similar name')
+      expect(text).toContain('Example Council')
+      expect(text).not.toContain('Drafts waiting for review<')
+    })
+
+    it('is still shown by a validator from before matches were added', async () => {
+      const text = await pageWith(undefined)
+
+      expect(text).toContain('Draft: Growth Grant')
+      expect(text).not.toContain('Schemes that may be the same')
+    })
   })
 
   it('still shows a data item with a mark the page does not know, and leaves out what is empty', async () => {

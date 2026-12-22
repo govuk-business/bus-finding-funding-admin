@@ -240,7 +240,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 | `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read |
-| `/drafts/:id` | View | The draft, read only: each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+| `/drafts/:id` | View | The draft, read only. First, schemes that may be the same: on the published list and among the other drafts waiting for review, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
 
 - The pages do not update by themselves. A check usually takes a minute or two: refresh the page to see how it is getting on.
 - Text from an outside page is shown as plain text, never as part of the page. A link is made only to a secure web address.

@@ -35,6 +35,13 @@ const REASONS: Record<string, string> = {
   'validator-failed': 'There was a problem in the validator',
 }
 
+/** Why another scheme may be the same. The validator's README says more about each */
+const MATCH_REASONS: Record<string, string> = {
+  'same-address': 'Same page',
+  'same-provider-and-similar-name': 'Same provider and a similar name',
+  'similar-name': 'Similar name',
+}
+
 const DRAFT_STATES: Record<string, string> = {
   'waiting-for-review': 'Waiting for review',
   approved: 'Approved',
@@ -160,6 +167,13 @@ export interface DraftShown {
   missing: string[]
   groups: MarkGroup[]
   parts: Array<{ heading: string; mayAnswer: string[]; evidence: EvidenceShown }>
+  /** Undefined once the draft has been approved or rejected */
+  likelyMatches?: {
+    /** Whether the validator could read the published list. If not, published is empty */
+    publishedRead: boolean
+    published: Array<{ id: string; name: string; provider: string; reason: string }>
+    waitingForReview: Array<{ draftId: string; name?: string; provider?: string; reason: string }>
+  }
 }
 
 /** The draft for a page that only shows it. Its data items are grouped by mark, in the order scheme pages use */
@@ -202,5 +216,22 @@ export function draftShown(draft: Draft, lists: Lists): DraftShown {
       mayAnswer: part.mayAnswer.map(labelOf),
       evidence: evidenceShown(part.evidence),
     })),
+    likelyMatches: !draft.likelyMatches
+      ? undefined
+      : {
+          publishedRead: draft.likelyMatches.published !== null,
+          published: (draft.likelyMatches.published ?? []).map(scheme => ({
+            id: scheme.id,
+            name: scheme.name,
+            provider: scheme.provider,
+            reason: MATCH_REASONS[scheme.reason] ?? scheme.reason,
+          })),
+          waitingForReview: draft.likelyMatches.waitingForReview.map(other => ({
+            draftId: other.draftId,
+            name: other.name ?? undefined,
+            provider: other.provider ?? undefined,
+            reason: MATCH_REASONS[other.reason] ?? other.reason,
+          })),
+        },
   }
 }

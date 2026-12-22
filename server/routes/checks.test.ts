@@ -17,11 +17,9 @@ afterEach(() => {
   resetConfig()
 })
 
-const decoded = (html: string) =>
-  html
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
+// In one pass, so that a character is never decoded twice
+const ENTITIES: Record<string, string> = { '&#39;': "'", '&amp;': '&', '&quot;': '"' }
+const decoded = (html: string) => html.replace(/&(#39|amp|quot);/g, entity => ENTITIES[entity] ?? entity)
 
 const draftId = '1a2b3c4d-0000-4000-8000-000000000001'
 const fetchedAt = '2026-12-22T10:01:00Z'

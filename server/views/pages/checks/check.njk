@@ -1,0 +1,39 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% set pageTitle = "Check of a funding page" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Checks of funding pages", href: "/checks" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l">Check of a funding page</h1>
+
+      {% set rows = [
+        { key: { text: "Page" }, value: { text: check.address, classes: "app-break-anywhere" } },
+        { key: { text: "State" }, value: { html: govukTag({ text: check.state.text, classes: "govuk-tag--" + check.state.colour }) } }
+      ] %}
+      {% if check.reason %}
+        {% set rows = (rows.push({ key: { text: "Why" }, value: { text: check.reason } }), rows) %}
+      {% endif %}
+      {% set rows = (rows.push({ key: { text: "Asked for by" }, value: { text: check.requestedBy } }), rows) %}
+      {% set rows = (rows.push({ key: { text: "Asked for" }, value: { text: check.requestedAt } }), rows) %}
+      {% if check.finishedAt %}
+        {% set rows = (rows.push({ key: { text: "Ended" }, value: { text: check.finishedAt } }), rows) %}
+      {% endif %}
+      {{ govukSummaryList({ rows: rows }) }}
+
+      {% if check.draftId %}
+        <p class="govuk-body"><a class="govuk-link" href="/drafts/{{ check.draftId | urlencode }}">See the draft built from this page</a></p>
+      {% elif check.underWay %}
+        <p class="govuk-body">This page does not update by itself. Refresh it to see how the check is getting on.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

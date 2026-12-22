@@ -1,0 +1,102 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set heading = "Draft: " + (draft.name if draft.name else "no name found") %}
+{% set pageTitle = heading %}
+
+{# Where a value or a part came from. The words are from an outside page, so they are only ever shown as text #}
+{% macro evidence(item) %}
+  {% if item.text %}<p class="govuk-body govuk-!-margin-bottom-1 app-break-anywhere">“{{ item.text }}”</p>{% endif %}
+  <p class="govuk-body-s govuk-!-margin-bottom-3 app-break-anywhere">From
+    {% if item.link %}<a class="govuk-link" href="{{ item.link }}" rel="noreferrer noopener">{{ item.address }}</a>{% else %}{{ item.address }}{% endif %},
+    fetched {{ item.fetchedAt }}</p>
+{% endmacro %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Checks of funding pages", href: "/checks" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      <span class="govuk-caption-l">{{ draft.state }}</span>
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+      {{ govukInsetText({ text: "This is what the funding validator read. It has not been checked by a person, and nothing here is published." }) }}
+
+      {% set aboutRows = [
+        { key: { text: "Built" }, value: { text: draft.builtAt } },
+        { key: { text: "Suggested ID" }, value: { text: draft.suggestedId if draft.suggestedId else "None" } },
+        { key: { text: "Still needed before it can be published" }, value: { text: draft.missing | join(", ") if draft.missing | length else "Nothing" } }
+      ] %}
+      {{ govukSummaryList({ rows: aboutRows }) }}
+
+      <h2 class="govuk-heading-m">Pages it was read from</h2>
+      <ul class="govuk-list govuk-list--bullet">
+        {% for page in draft.pages %}
+          <li class="app-break-anywhere">
+            {% if page.link %}<a class="govuk-link" href="{{ page.link }}" rel="noreferrer noopener">{{ page.address }}</a>{% else %}{{ page.address }}{% endif %},
+            fetched {{ page.fetchedAt }}
+          </li>
+        {% endfor %}
+      </ul>
+
+      {% for group in draft.groups %}
+        <h2 class="govuk-heading-m">{{ group.heading }} ({{ group.items | length }})</h2>
+        <p class="govuk-body">{{ group.about }}</p>
+        <table class="govuk-table">
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">Item</th>
+              <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">Value</th>
+              <th scope="col" class="govuk-table__header">Where it came from</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for item in group.items %}
+              {% if item.values | length %}
+                {% for value in item.values %}
+                  <tr class="govuk-table__row">
+                    {% if loop.first %}
+                      <th scope="row" class="govuk-table__header" rowspan="{{ item.values | length }}">{{ item.label }}
+                        {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">{{ problem }}</p>{% endfor %}
+                      </th>
+                    {% endif %}
+                    <td class="govuk-table__cell app-break-anywhere">
+                      {% if value.lines | length %}{{ lines(value.lines) }}{% else %}Does not fit{% endif %}
+                      {% if value.asRead %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">The site’s words: {{ value.asRead }}</p>{% endif %}
+                    </td>
+                    <td class="govuk-table__cell">
+                      {% for found in value.evidence %}{{ evidence(found) }}{% endfor %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              {% else %}
+                <tr class="govuk-table__row">
+                  <th scope="row" class="govuk-table__header">{{ item.label }}
+                    {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">{{ problem }}</p>{% endfor %}
+                  </th>
+                  <td class="govuk-table__cell">None found</td>
+                  <td class="govuk-table__cell"></td>
+                </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endfor %}
+
+      {% if draft.parts | length %}
+        <h2 class="govuk-heading-m">Parts of the pages to read</h2>
+        {% for part in draft.parts %}
+          <h3 class="govuk-heading-s">{{ part.heading }}</h3>
+          {% if part.mayAnswer | length %}<p class="govuk-body-s">May help to decide: {{ part.mayAnswer | join(", ") }}</p>{% endif %}
+          {{ evidence(part.evidence) }}
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

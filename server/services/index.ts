@@ -8,6 +8,8 @@ import FakeFundingData from '../data/fundingData/fakeFundingData'
 import type { FundingData } from '../data/fundingData/fundingData'
 import FundingDataApi from '../data/fundingData/fundingDataApi'
 import missingFundingData from '../data/fundingData/missingFundingData'
+import type { Validator } from '../data/validator/validator'
+import ValidatorApi from '../data/validator/validatorApi'
 import FakeNotify from '../signIn/fakeNotify'
 import { NotifyApi, type Notify } from '../signIn/notify'
 import SessionStore from '../signIn/sessionStore'
@@ -39,6 +41,19 @@ function fundingData(): FundingData {
   }
   logger.info('FUNDING_API_URL is not set, so made-up schemes are used')
   return new FakeFundingData()
+}
+
+/** The funding validator, or none if the website has not been told where it is, when no checks are offered */
+function validator(): Validator | undefined {
+  const { url, token } = config.validator
+  if (url && !token) {
+    throw new Error('FUNDING_VALIDATOR_URL is set, so FUNDING_VALIDATOR_TOKEN is needed too')
+  }
+  if (!url) {
+    logger.info('FUNDING_VALIDATOR_URL is not set, so no checks are offered')
+    return undefined
+  }
+  return new ValidatorApi({ url, token })
 }
 
 /** Where sessions and checked workbooks are kept: what each needs, and what /health checks */
@@ -84,6 +99,7 @@ export const services = () => {
     staffList: new StaffList(config.signIn.staffList),
     notify: notify(),
     fundingData: fundingData(),
+    validator: validator(),
     ...kept,
     redis,
     /**

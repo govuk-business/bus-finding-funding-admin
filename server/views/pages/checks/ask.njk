@@ -1,0 +1,46 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+
+{% set pageTitle = ("Error: " if errors | length else "") + "Ask for a page to be checked" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Checks of funding pages", href: "/checks" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l">Ask for a page to be checked</h1>
+
+      <p class="govuk-body">The funding validator fetches the page, reads the scheme’s details from it and prepares a draft for review. It usually takes a minute or two. Choose the page with care: it is someone else’s site.</p>
+
+      <form method="post" action="/checks" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+        {{ govukInput({
+          label: { text: "Address of the page", classes: "govuk-label--m" },
+          hint: { text: "The page about one funding scheme. It must start with https://" },
+          id: "address",
+          name: "address",
+          type: "url",
+          value: address,
+          spellcheck: false,
+          autocomplete: "off",
+          errorMessage: { text: errorFor.address } if errorFor.address else undefined
+        }) }}
+
+        {{ govukButton({ text: "Ask for the check", preventDoubleClick: true }) }}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="/checks">Cancel and go back to the checks</a></p>
+    </div>
+  </div>
+{% endblock %}

@@ -60,6 +60,12 @@ export default {
     // The same setting as the API's. Only "true" sends the signed-in person's address with each change
     recordWhoMadeChanges: get('RECORD_WHO_MADE_CHANGES', 'false') === 'true',
   },
+  validator: {
+    // Where the funding validator is, and the website's token for it. Without them the website offers no checks: their
+    // pages are not linked and give "Page not found". See "Checks of funding pages" in README.md
+    url: get('FUNDING_VALIDATOR_URL', ''),
+    token: get('FUNDING_VALIDATOR_TOKEN', ''),
+  },
   notify: {
     // Without a key, locally, a code is written to the log instead of being sent
     apiKey: get('NOTIFY_API_KEY', '', requiredInProduction),

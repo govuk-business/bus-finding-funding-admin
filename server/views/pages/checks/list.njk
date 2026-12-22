@@ -1,0 +1,51 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+{% set pageTitle = "Checks of funding pages" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Funding admin", href: "/" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      <h1 class="govuk-heading-l">Checks of funding pages</h1>
+
+      <p class="govuk-body">The funding validator reads a page about a funding scheme and prepares a draft of the scheme, with each value beside the text it came from. Nothing is published until a person approves it.</p>
+
+      {% if user.level == "change" %}
+        {{ govukButton({ text: "Ask for a page to be checked", href: "/checks/new" }) }}
+      {% endif %}
+
+      {% if checks | length %}
+        <p class="govuk-body">The latest {{ checks | length }}, newest first. This page does not update by itself: refresh it to see how checks are getting on.</p>
+        <table class="govuk-table">
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Page</th>
+              <th scope="col" class="govuk-table__header">State</th>
+              <th scope="col" class="govuk-table__header">Asked for by</th>
+              <th scope="col" class="govuk-table__header">When</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for check in checks %}
+              <tr class="govuk-table__row">
+                <td class="govuk-table__cell app-break-anywhere"><a class="govuk-link" href="/checks/{{ check.id | urlencode }}">{{ check.address }}</a></td>
+                <td class="govuk-table__cell">{{ govukTag({ text: check.state.text, classes: "govuk-tag--" + check.state.colour }) }}</td>
+                <td class="govuk-table__cell">{{ check.requestedBy }}</td>
+                <td class="govuk-table__cell">{{ check.requestedAt }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="govuk-body">No pages have been checked yet.</p>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

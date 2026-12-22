@@ -2,6 +2,7 @@ import config from '../config'
 import FakeFundingData from '../data/fundingData/fakeFundingData'
 import FundingDataApi from '../data/fundingData/fundingDataApi'
 import missingFundingData from '../data/fundingData/missingFundingData'
+import ValidatorApi from '../data/validator/validatorApi'
 import logger from '../../logger'
 import { services } from '.'
 
@@ -41,6 +42,27 @@ describe('the funding data API the website uses', () => {
 
   it('stops the website starting with an address but no token', () => {
     expect(withSettings(true, 'https://api.test', '')).toThrow('FUNDING_API_TOKEN is needed too')
+  })
+})
+
+describe('the funding validator the website uses', () => {
+  const withValidator = (url: string, token: string) => {
+    Object.assign(config, { validator: { url, token } })
+    return services
+  }
+
+  it('is the real one when its address and token are set', () => {
+    expect(withValidator('https://validator.test', 'token')().validator).toBeInstanceOf(ValidatorApi)
+  })
+
+  it('is none without an address, so no checks are offered', () => {
+    expect(withValidator('', '')().validator).toBeUndefined()
+  })
+
+  it('stops the website starting with an address but no token', () => {
+    expect(withValidator('https://validator.test', '')).toThrow(
+      'FUNDING_VALIDATOR_URL is set, so FUNDING_VALIDATOR_TOKEN is needed too',
+    )
   })
 })
 

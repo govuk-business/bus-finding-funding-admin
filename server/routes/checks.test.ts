@@ -1,0 +1,401 @@
+import request from 'supertest'
+import logger from '../../logger'
+import FakeValidator from '../data/validator/fakeValidator'
+import ValidatorError from '../data/validator/validatorError'
+import type { Check, Draft } from '../data/validator/types'
+import type { Services } from '../services'
+import routes from '.'
+import { appWithAllRoutes, csrfTokenIn, resetConfig, signedInAs } from './testutils/appSetup'
+import routesWithoutLevel from './testutils/routesWithoutLevel'
+
+beforeEach(() => {
+  ;(['info', 'warn', 'error'] as const).forEach(level => jest.spyOn(logger, level).mockImplementation())
+})
+
+afterEach(() => {
+  jest.restoreAllMocks()
+  resetConfig()
+})
+
+// In one pass, so that a character is never decoded twice
+const ENTITIES: Record<string, string> = { '&#39;': "'", '&amp;': '&', '&quot;': '"' }
+const decoded = (html: string) => html.replace(/&(#39|amp|quot);/g, entity => ENTITIES[entity] ?? entity)
+
+const draftId = '1a2b3c4d-0000-4000-8000-000000000001'
+const fetchedAt = '2026-12-22T10:01:00Z'
+const page = 'https://www.example.org/growth-grant'
+// An address that would run a script if it were a link. Built in two parts, as the linter refuses it written out
+const SCRIPT_ADDRESS = ['javascript', 'alert(1)'].join(':')
+
+function evidence(text: string, address = page) {
+  return { address, text, readBy: 'code', fetchedAt }
+}
+
+function aDraft(): Draft {
+  return {
+    id: draftId,
+    state: 'waiting-for-review',
+    pages: [{ checkId: '1a2b3c4d-0000-4000-8000-000000000002', address: page, fetchedAt }],
+    builtAt: '2026-12-22T10:02:00Z',
+    items: {
+      name: {
+        mark: 'clear',
+        values: [{ value: 'Growth Grant', asRead: 'Growth Grant', evidence: [evidence('Growth Grant')] }],
+        problems: [],
+        correction: null,
+      },
+      amount: {
+        mark: 'unclear',
+        values: [
+          {
+            value: { min: 1000, max: 5000 },
+            asRead: '£1,000 to £5,000',
+            evidence: [evidence('Grants of £1,000 to £5,000')],
+          },
+          {
+            value: { min: null, max: 10000 },
+            asRead: 'up to £10,000',
+            evidence: [evidence('<script>alert(1)</script> up to £10,000', SCRIPT_ADDRESS)],
+          },
+        ],
+        problems: [],
+        correction: null,
+      },
+      url: {
+        mark: 'unclear',
+        values: [{ value: null, asRead: 'www.example.org', evidence: [evidence('Website: www.example.org')] }],
+        problems: ['A web address must start with https://'],
+        correction: null,
+      },
+      sectors: { mark: 'for-person-to-decide', values: [], problems: [], correction: null },
+      closesOn: { mark: 'page-does-not-say', values: [], problems: [], correction: null },
+    },
+    parts: [
+      {
+        heading: 'Who can apply',
+        mayAnswer: ['sectors', 'legalStructures'],
+        evidence: evidence('Small businesses in the North East'),
+      },
+    ],
+    suggestedId: 'example-growth-grant',
+    missing: ['provider', 'summary'],
+  }
+}
+
+function aCheck(changes: Partial<Check> = {}): Check {
+  return {
+    id: '1a2b3c4d-0000-4000-8000-000000000002',
+    address: page,
+    state: 'ready-for-review',
+    requestedBy: 'test-change',
+    requestedAt: '2026-12-22T10:00:00Z',
+    finishedAt: '2026-12-22T10:02:00Z',
+    draftId,
+    ...changes,
+  }
+}
+
+async function signedInWith(validator: FakeValidator | undefined, level: 'view' | 'change' = 'change') {
+  const { agent } = await signedInAs(level, {}, { validator })
+  return agent
+}
+
+describe('without a funding validator', () => {
+  it('offers no checks: there is no link, and their pages are not found', async () => {
+    const agent = await signedInWith(undefined)
+
+    expect((await agent.get('/').expect(200)).text).not.toContain('/checks')
+    await agent.get('/checks').expect(404)
+    await agent.get('/checks/new').expect(404)
+    await agent.get(`/drafts/${draftId}`).expect(404)
+  })
+})
+
+describe('checks', () => {
+  it('are linked from the start page', async () => {
+    const agent = await signedInWith(new FakeValidator(), 'view')
+
+    expect((await agent.get('/').expect(200)).text).toContain('href="/checks"')
+  })
+
+  it('need the person to be signed in', async () => {
+    const app = appWithAllRoutes({}, { validator: new FakeValidator() })
+    await request(app).get('/checks').expect(302).expect('Location', '/sign-in?returnUrl=%2Fchecks')
+  })
+
+  it('each say which level they need', () => {
+    expect(routesWithoutLevel(routes({ validator: new FakeValidator() } as unknown as Services))).toEqual([])
+  })
+
+  it('are listed newest first, with their state and who asked, for someone who can only view', async () => {
+    const validator = new FakeValidator()
+    validator.checks.push(
+      aCheck(),
+      aCheck({
+        id: '1a2b3c4d-0000-4000-8000-000000000003',
+        address: 'https://older.example.org/',
+        state: 'could-not-be-checked',
+        reason: 'not-found',
+      }),
+    )
+    const agent = await signedInWith(validator, 'view')
+
+    const text = decoded((await agent.get('/checks').expect(200)).text)
+
+    expect(text.indexOf(page)).toBeLessThan(text.indexOf('https://older.example.org/'))
+    expect(text).toContain('Ready for review')
+    expect(text).toContain('Could not be checked')
+    expect(text).toContain('test-change')
+    expect(text).toContain('22 December 2026 at 10:00am')
+    expect(text).not.toContain('Ask for a page to be checked')
+  })
+
+  it('say when there are none', async () => {
+    const agent = await signedInWith(new FakeValidator(), 'view')
+
+    expect((await agent.get('/checks').expect(200)).text).toContain('No pages have been checked yet.')
+  })
+
+  it('say to try again later when the validator cannot be reached', async () => {
+    const validator = new FakeValidator()
+    validator.failWith = new ValidatorError('unavailable', 'The funding validator could not be reached: GET /v1/checks')
+    const agent = await signedInWith(validator)
+
+    expect((await agent.get('/checks').expect(503)).text).toContain('Try again later.')
+    expect((await agent.get('/').expect(200)).text).toContain('Funding admin')
+  })
+})
+
+describe('asking for a check', () => {
+  it('needs the change level', async () => {
+    const validator = new FakeValidator()
+    const agent = await signedInWith(validator, 'view')
+
+    await agent.get('/checks/new').expect(403)
+    // With a good form token, from the sign-out button on another page, so that only the level can refuse it
+    const token = csrfTokenIn((await agent.get('/checks').expect(200)).text)
+    await agent.post('/checks').type('form').send({ _csrf: token, address: page }).expect(403)
+    expect(validator.checks).toEqual([])
+  })
+
+  it('sends the address with the person’s reference, then shows the check', async () => {
+    const validator = new FakeValidator()
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const sent = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address: `  ${page} ` })
+      .expect(303)
+
+    expect(validator.checks).toMatchObject([{ address: page, requestedBy: 'test-change' }])
+    expect(sent.headers.location).toBe(`/checks/${validator.checks[0]!.id}`)
+    const shown = await agent.get(sent.headers.location!).expect(200)
+    expect(shown.text).toContain('Waiting')
+    expect(shown.text).toContain('Refresh it to see how the check is getting on')
+  })
+
+  it.each([
+    ['', 'Enter the address of the page'],
+    ['www.example.org/grant', 'Enter an address that starts with https://'],
+    [`https://www.example.org/${'a'.repeat(2048)}`, 'Enter an address of 2048 characters or fewer'],
+  ])('refuses %j without asking the validator', async (address, message) => {
+    const validator = new FakeValidator()
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const page400 = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address })
+      .expect(400)
+
+    expect(page400.text).toContain(message)
+    expect(page400.text).toContain('Error: Ask for a page to be checked')
+    expect(validator.checks).toEqual([])
+  })
+
+  it('says why the validator would not take it', async () => {
+    const validator = new FakeValidator()
+    validator.failWith = new ValidatorError(
+      'not-allowed',
+      'The funding validator returned 400: POST /v1/checks',
+      'The address is not on the public internet',
+    )
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const answer = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address: page })
+      .expect(400)
+
+    expect(answer.text).toContain('The address is not on the public internet')
+    expect(answer.text).toContain(`value="${page}"`)
+  })
+
+  it('says to wait an hour when the validator does not say how long', async () => {
+    const validator = new FakeValidator()
+    validator.failWith = new ValidatorError('too-many', 'The funding validator returned 429: POST /v1/checks')
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const answer = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address: page })
+      .expect(429)
+
+    expect(answer.text).toContain('Try again in 60 minutes')
+  })
+
+  it('gives a reason of its own when the validator gives none', async () => {
+    const validator = new FakeValidator()
+    validator.failWith = new ValidatorError('not-allowed', 'The funding validator returned 400: POST /v1/checks')
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const answer = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address: page })
+      .expect(400)
+
+    expect(answer.text).toContain('The validator will not check this address')
+  })
+
+  it('says how long to wait after too many checks in an hour', async () => {
+    const validator = new FakeValidator()
+    validator.failWith = new ValidatorError(
+      'too-many',
+      'The funding validator returned 429: POST /v1/checks',
+      undefined,
+      61,
+    )
+    const agent = await signedInWith(validator)
+    const form = await agent.get('/checks/new').expect(200)
+
+    const answer = await agent
+      .post('/checks')
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form.text), address: page })
+      .expect(429)
+
+    expect(answer.text).toContain('Try again in 2 minutes')
+  })
+
+  it('is refused without the form’s token', async () => {
+    const validator = new FakeValidator()
+    const agent = await signedInWith(validator)
+
+    await agent.post('/checks').type('form').send({ address: page }).expect(403)
+    expect(validator.checks).toEqual([])
+  })
+})
+
+describe('one check', () => {
+  it('links to its draft once the page is read', async () => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck())
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get(`/checks/${aCheck().id}`).expect(200)
+
+    expect(text).toContain(`href="/drafts/${draftId}"`)
+    expect(text).not.toContain('Refresh it')
+  })
+
+  it('says why it could not be checked, with no draft', async () => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck({ state: 'could-not-be-checked', reason: 'forbidden-by-site' }))
+    const agent = await signedInWith(validator, 'view')
+
+    const text = decoded((await agent.get(`/checks/${aCheck().id}`).expect(200)).text)
+
+    expect(text).toContain('The site’s rules for automated reading say not to read this page')
+    expect(text).not.toContain('/drafts/')
+  })
+
+  it.each(['1a2b3c4d-0000-4000-8000-000000000009', 'not-an-id'])('is not found for %s', async id => {
+    const agent = await signedInWith(new FakeValidator(), 'view')
+
+    await agent.get(`/checks/${id}`).expect(404)
+  })
+})
+
+describe('a draft', () => {
+  async function draftPage() {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    const agent = await signedInWith(validator, 'view')
+    return (await agent.get(`/drafts/${draftId}`).expect(200)).text
+  }
+
+  it('shows the data items grouped by mark, unclear first, with their labels and values', async () => {
+    const text = decoded(await draftPage())
+
+    expect(text).toContain('Draft: Growth Grant')
+    const headings = ['Unclear (2)', 'For a person to decide (1)', 'The pages do not say (1)', 'Clear (1)']
+    const places = headings.map(heading => text.indexOf(heading))
+    expect(places.every(place => place >= 0)).toBe(true)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(text).toContain('£1,000 to £5,000')
+    expect(text).toContain('Up to £10,000')
+    expect(text).toContain('Grants of £1,000 to £5,000')
+  })
+
+  it('says where a value does not fit, with the site’s words and why', async () => {
+    const text = decoded(await draftPage())
+
+    expect(text).toContain('Does not fit')
+    expect(text).toContain('The site’s words: www.example.org')
+    expect(text).toContain('A web address must start with https://')
+  })
+
+  it('shows what is still needed, the pages and the parts to read', async () => {
+    const text = decoded(await draftPage())
+
+    expect(text).toContain('Provider, Summary')
+    expect(text).toContain('example-growth-grant')
+    expect(text).toContain(`href="${page}"`)
+    expect(text).toContain('May help to decide: Sectors, Types of organisation')
+    expect(text).toContain('Small businesses in the North East')
+  })
+
+  it('shows text from an outside page only as text, and links only to secure web addresses', async () => {
+    const text = await draftPage()
+
+    expect(text).not.toContain('<script>alert(1)</script>')
+    expect(text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(text).not.toContain('href="javascript:')
+  })
+
+  it.each(['1a2b3c4d-0000-4000-8000-000000000009', 'not-an-id'])('is not found for %s', async id => {
+    const agent = await signedInWith(new FakeValidator(), 'view')
+
+    await agent.get(`/drafts/${id}`).expect(404)
+  })
+
+  it('still shows a data item with a mark the page does not know, and leaves out what is empty', async () => {
+    const draft = aDraft()
+    draft.items.fees = {
+      mark: 'something-new' as never,
+      values: [{ value: 'None', asRead: 'None', evidence: [evidence('')] }],
+      problems: [],
+      correction: null,
+    }
+    draft.parts = [{ heading: 'About the fund', mayAnswer: [], evidence: evidence('A fund for growth') }]
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, draft)
+    const agent = await signedInWith(validator, 'view')
+
+    const text = decoded((await agent.get(`/drafts/${draftId}`).expect(200)).text)
+
+    expect(text).toContain('Other (1)')
+    expect(text).toContain('Fees')
+    expect(text).not.toContain('“”')
+    expect(text).not.toContain('May help to decide')
+  })
+})

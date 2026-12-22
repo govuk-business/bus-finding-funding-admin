@@ -22,7 +22,7 @@ const rules: Array<[string, RegExp, string[]]> = [
     'calls another service',
     // An import of types only makes no call
     /\bfetch\s*\(|^import (?!type )[^\n]*from '(node:)?(https?|undici)'/m,
-    ['data/fundingData/fundingDataApi.ts', 'signIn/notify.ts'],
+    ['data/fundingData/fundingDataApi.ts', 'data/validator/validatorApi.ts', 'signIn/notify.ts'],
   ],
   [
     'reads the API settings',
@@ -32,6 +32,17 @@ const rules: Array<[string, RegExp, string[]]> = [
   ],
   ['reads who is signed in', /\bcurrentChangedBy\b/, ['utils/requestContext.ts', 'data/fundingData/fundingDataApi.ts']],
 ]
+
+describe('the funding validator', () => {
+  it('is the only part of the code that reads the validator settings, apart from the settings themselves', () => {
+    const breaking = codeFiles(serverFolder)
+      .filter(file => /config\.validator\b|FUNDING_VALIDATOR_(URL|TOKEN)/.test(file.text))
+      .map(file => file.path)
+      .filter(path => !['config.ts', 'services/index.ts'].includes(path))
+
+    expect(breaking).toEqual([])
+  })
+})
 
 describe('the funding data API', () => {
   it.each(rules)('is the only part of the code that %s', (_what, pattern, allowed) => {

@@ -13,6 +13,9 @@
         {% if user.level == "change" %}
           <li><a class="govuk-link" href="/workbook">Check a workbook</a> to see what it would change, then save it.</li>
         {% endif %}
+        {% if checksOffered %}
+          <li><a class="govuk-link" href="/checks">See checks of funding pages</a>{{ ", or ask for a page to be checked," if user.level == "change" }} to see what the funding validator reads from them.</li>
+        {% endif %}
       </ul>
 
     </div>

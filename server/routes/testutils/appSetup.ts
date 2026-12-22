@@ -4,6 +4,7 @@ import createApp from '../../app'
 import type { ApplicationInfo } from '../../applicationInfo'
 import config from '../../config'
 import FakeFundingData from '../../data/fundingData/fakeFundingData'
+import type FakeValidator from '../../data/validator/fakeValidator'
 import { redisHealth } from '../../data/redisClient'
 import type { Stores } from '../../services'
 import FakeNotify from '../../signIn/fakeNotify'
@@ -32,6 +33,8 @@ export interface TestServices {
   staffList?: StaffList
   notify?: FakeNotify
   fundingData?: FakeFundingData
+  /** None unless given, as when the website has not been told where the validator is */
+  validator?: FakeValidator
   /** Where sessions and checked workbooks are kept. New ones in memory unless given, as on a laptop */
   stores?: Stores
   /** As the API on Heroku, unless given */
@@ -52,6 +55,7 @@ export function appWithAllRoutes(settings: Partial<typeof config> = {}, services
     staffList: services.staffList ?? new StaffList(JSON.stringify(Object.values(testStaff))),
     notify: services.notify ?? new FakeNotify(),
     fundingData: services.fundingData ?? new FakeFundingData(),
+    validator: services.validator,
     sessionStore,
     pendingUploads,
     redis,

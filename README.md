@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to add, change or close one. The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to add, change or close one. Where it has been told where the [funding validator](https://github.com/govuk-business/bus-finding-funding-validator) is, it also has pages to ask for a funding page to be checked and to read the draft the validator prepares. See [Checks of funding pages](#checks-of-funding-pages). The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -61,6 +61,8 @@ This builds and runs the same image as Heroku, with Redis and made-up settings. 
 
 ## Checks
 
+These are the checks of the code. For the pages about checks of funding pages, see [Checks of funding pages](#checks-of-funding-pages).
+
 | Command | What it does |
 | ------- | ------------ |
 | `npm run lint` | Checks the code style. `npm run lint-fix` corrects what it can |
@@ -91,6 +93,8 @@ The last column says where each will come from on Kubernetes, so that the move f
 | `REDIS_URL` | Yes | Where sessions and checked workbooks are kept. Set by the Heroku Redis add-on, which changes it during maintenance, so never copy it. On a laptop without it, they are kept in memory. See [Where things are kept](#where-things-are-kept) | Secret, made from the ElastiCache secret's address and token, as `rediss://:token@address:6379` |
 | `FUNDING_API_URL` | | The address of the funding data API. On a laptop without it, made-up schemes are used. When deployed without it, the website starts, but pages that need the API say to try again later. Set by the API's **Issue a token** workflow | Value for each environment |
 | `FUNDING_API_TOKEN` | | The website's token, with the write role. Needed when `FUNDING_API_URL` is set. Set by the API's **Issue a token** workflow, and never seen by anyone | Secret |
+| `FUNDING_VALIDATOR_URL` | | The address of the funding validator. Without it, the website offers no checks of funding pages: they are not linked, and their addresses give "Page not found". The validator is not deployed yet, so it is not set on Heroku | Value for each environment |
+| `FUNDING_VALIDATOR_TOKEN` | | The website's token for the validator, with its write role. Needed when `FUNDING_VALIDATOR_URL` is set | Secret |
 | `RECORD_WHO_MADE_CHANGES` | | `true` to send the signed-in person's address with each change. The same setting as the API's, and set the same way: off on Heroku, where the API does not record it | Value for each environment |
 | `NOTIFY_SIGN_IN_TEMPLATE_ID` | Yes | The ID of the Notify template for the sign-in email. See [The sign-in email](#the-sign-in-email) | Value |
 | `BUILD_NUMBER`, `GIT_REF`, `GIT_BRANCH` | Yes | What was deployed. The container image sets them when it is built | In the image |
@@ -140,8 +144,8 @@ Staff sign in with a code sent to their work email address, as decided in [appli
 
 There are two levels:
 
-- **view**: see the schemes as they are published.
-- **change**: the same, and upload a workbook, add, change or close a scheme, save changes and see the history of a scheme.
+- **view**: see the schemes as they are published, and see checks of funding pages and their drafts.
+- **change**: the same, and upload a workbook, add, change or close a scheme, save changes, see the history of a scheme and ask for a page to be checked.
 
 The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person: a short reference that is logged instead of the address, the address, and the level. For example, with made-up people:
 
@@ -226,6 +230,35 @@ Someone with the change level can add a scheme at `/schemes/new`, from a link on
 - The ID is lower case letters and numbers joined by hyphens or underscores, as the API requires, and it never changes. An ID that is already used, or was used by a scheme that is no longer held, is refused. `new` is refused too, because it is the address of this page.
 - Every field is checked, not only those that were changed, and the check page shows the whole scheme before it is added.
 - A scheme added here has the origin `entered-by-hand`. A workbook upload cannot change it, because the API refuses a change from another source.
+
+## Checks of funding pages
+
+The [funding validator](https://github.com/govuk-business/bus-finding-funding-validator) reads a page about a funding scheme and prepares a draft of the scheme, with each value beside the text it came from. These pages let staff use it. They are offered only where `FUNDING_VALIDATOR_URL` is set: otherwise the start page has no link to them, and their addresses give "Page not found". There is no separate switch.
+
+| Page | Level | What it does |
+| ---- | ----- | ------------ |
+| `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when |
+| `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
+| `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read |
+| `/drafts/:id` | View | The draft, read only: each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+
+- The pages do not update by themselves. A check usually takes a minute or two: refresh the page to see how it is getting on.
+- Text from an outside page is shown as plain text, never as part of the page. A link is made only to a secure web address.
+- The validator limits how many checks one person can ask for in an hour. The page says how long to wait.
+- If the validator cannot be reached, these pages say to try again later. Nothing else is affected.
+- Correcting a draft, approving it and rejecting it are still to come, in [FF-256](https://gov-uk.atlassian.net/browse/FF-256).
+
+Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take the address: `detail` says why), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
+
+To see these pages on a laptop, run the funding validator too, as its [Getting started](https://github.com/govuk-business/bus-finding-funding-validator/blob/main/docs/getting-started.md) shows, and start the website with its address and a token from its own script, run in the validator's folder:
+
+```sh
+FUNDING_VALIDATOR_URL=http://localhost:8081 \
+FUNDING_VALIDATOR_TOKEN="$(cd ../bus-finding-funding-validator && scripts/local-token.sh --write)" \
+npm run start:dev
+```
+
+The token lasts a day. For the validator to fetch pages and build drafts, it needs its own settings too: see "Run it locally" in its README.
 
 ## Loading a workbook
 

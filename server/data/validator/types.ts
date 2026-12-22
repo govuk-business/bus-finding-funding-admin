@@ -76,4 +76,22 @@ export interface Draft {
   suggestedId: string | null
   /** The data items a scheme must have before it can be published, and that have no value yet */
   missing: string[]
+  /** Null once the draft has been approved or rejected. Left out by a validator from before they were added */
+  likelyMatches?: LikelyMatches | null
+}
+
+/** Why another scheme may be the same as a draft's, strongest first */
+export type MatchReason = 'same-address' | 'same-provider-and-similar-name' | 'similar-name'
+
+/** Schemes that may be the same as a draft's, most alike first. Nothing is joined without a person deciding */
+export interface LikelyMatches {
+  /** On the funding data API's published list, or null if the validator could not read it */
+  published: Array<{ id: string; name: string; provider: string; reason: MatchReason }> | null
+  /** Other drafts waiting for review */
+  waitingForReview: Array<{
+    draftId: string
+    name: string | null
+    provider: string | null
+    reason: MatchReason
+  }>
 }

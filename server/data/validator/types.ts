@@ -16,7 +16,7 @@ export interface Check {
   requestedBy: string
   requestedAt: string
   finishedAt?: string
-  /** The draft the page is in, once it has been read */
+  /** The draft the page is in, once it has been read. Set from the start if it was asked for as an addition to a draft */
   draftId?: string
   /** Where that draft has got to: whether a person still has to decide about it, or what they decided */
   draftState?: DraftState

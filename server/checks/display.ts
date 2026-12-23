@@ -89,8 +89,11 @@ export interface CheckShown {
   requestedAt: string
   finishedAt?: string
   draftId?: string
+  /** The draft a person asked to add the page to, while it is not in it: still to be read, or it could not be */
+  addingTo?: string
   /** Whether it has not ended yet */
   underWay: boolean
+  couldNotBeChecked: boolean
 }
 
 export function checkShown(check: Check): CheckShown {
@@ -104,7 +107,9 @@ export function checkShown(check: Check): CheckShown {
     finishedAt: check.finishedAt ? dateTimeShown(check.finishedAt) : undefined,
     // Only once the page is read is it known which draft it is in
     draftId: check.state === 'ready-for-review' ? check.draftId : undefined,
+    addingTo: check.state === 'ready-for-review' ? undefined : check.draftId,
     underWay: check.state === 'waiting' || check.state === 'being-checked',
+    couldNotBeChecked: check.state === 'could-not-be-checked',
   }
 }
 
@@ -215,6 +220,9 @@ export function foundShown(draft: Draft, lists: Lists): Record<string, FoundShow
   )
 }
 
+/** The most pages a draft can have. The validator takes no more */
+export const MOST_PAGES = 10
+
 export interface DraftShown {
   id: string
   /** The name found, if one was found, for the heading */
@@ -233,6 +241,8 @@ export interface DraftShown {
   builtAt: string
   suggestedId?: string
   pages: Array<{ address: string; link?: string; fetchedAt: string; checkId: string }>
+  /** The most pages it can have, only if it has that many, so that no more can be added */
+  fullAt?: number
   missing: string[]
   groups: MarkGroup[]
   parts: Array<{ heading: string; mayAnswer: string[]; evidence: EvidenceShown }>
@@ -286,6 +296,7 @@ export function draftShown(draft: Draft, lists: Lists): DraftShown {
       fetchedAt: dateTimeShown(page.fetchedAt),
       checkId: page.checkId,
     })),
+    fullAt: draft.pages.length >= MOST_PAGES ? MOST_PAGES : undefined,
     missing: draft.missing.map(labelOf),
     groups: [
       ...MARKS.map(({ mark, heading, about }) => ({

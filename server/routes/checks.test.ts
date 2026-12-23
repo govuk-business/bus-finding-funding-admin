@@ -346,7 +346,7 @@ describe('one check', () => {
 
   it('says why it could not be checked, with no draft', async () => {
     const validator = new FakeValidator()
-    validator.checks.push(aCheck({ state: 'could-not-be-checked', reason: 'forbidden-by-site' }))
+    validator.checks.push(aCheck({ state: 'could-not-be-checked', reason: 'forbidden-by-site', draftId: undefined }))
     const agent = await signedInWith(validator, 'view')
 
     const text = decoded((await agent.get(`/checks/${aCheck().id}`).expect(200)).text)
@@ -355,11 +355,117 @@ describe('one check', () => {
     expect(text).not.toContain('/drafts/')
   })
 
+  it.each([
+    ['waiting', 'Once it has been read, this page is added to the draft'],
+    ['being-checked', 'Once it has been read, this page is added to the draft'],
+    ['could-not-be-checked', 'This page was not added to the draft'],
+  ] as const)('links back to the draft its page was asked for, when it is %s', async (state, words) => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck({ state }))
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get(`/checks/${aCheck().id}`).expect(200)
+
+    expect(text).toContain(words)
+    expect(text).toContain(`href="/drafts/${draftId}"`)
+    expect(text).not.toContain('See the draft built from this page')
+    expect(text.includes('Refresh it')).toBe(state !== 'could-not-be-checked')
+  })
+
+  it('claims nothing about a page in a state it does not know, but still links to the draft', async () => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck({ state: 'a-state-added-later' as Check['state'] }))
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get(`/checks/${aCheck().id}`).expect(200)
+
+    expect(text).toContain(`href="/drafts/${draftId}"`)
+    expect(text).not.toContain('was not added')
+    expect(text).not.toContain('Once it has been read')
+  })
+
+  it('does not speak of a draft while a page for a new one is being read', async () => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck({ state: 'being-checked', draftId: undefined }))
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get(`/checks/${aCheck().id}`).expect(200)
+
+    expect(text).toContain('Refresh it')
+    expect(text).not.toContain('/drafts/')
+  })
+
   it.each(['1a2b3c4d-0000-4000-8000-000000000009', 'not-an-id'])('is not found for %s', async id => {
     const agent = await signedInWith(new FakeValidator(), 'view')
 
     await agent.get(`/checks/${id}`).expect(404)
   })
+})
+
+describe('adding a page to a draft', () => {
+  const add = `/drafts/${draftId}/pages/new`
+  const shown = async (level: 'view' | 'change', state: Draft['state'] = 'waiting-for-review', pages = 1) => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, { ...aDraft(), state, pages: Array(pages).fill(aDraft().pages[0]) })
+    const agent = await signedInWith(validator, level)
+    const { text } = await agent.get(`/drafts/${draftId}`).expect(200)
+    return { agent, validator, text }
+  }
+
+  it('is offered on the draft’s own page, and leads back to it', async () => {
+    const { agent, validator, text } = await shown('change')
+    expect(text).toContain(`href="${add}"`)
+    expect(text).toContain('Add another page')
+    expect(text).toContain('href="/checks/new"')
+    expect((await agent.get('/checks/new')).text).not.toContain('Only add a page about the same scheme')
+
+    const form = (await agent.get(add).expect(200)).text
+    expect(form).toContain('Only add a page about the same scheme')
+    expect(form).toContain('href="/checks/new"')
+    expect(form.match(new RegExp(`href="/drafts/${draftId}"`, 'g'))).toHaveLength(2)
+    const other = 'https://www.example.org/who-can-apply'
+    const sent = await agent
+      .post(`/drafts/${draftId}/pages`)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(form), address: other })
+      .expect(303)
+
+    expect(validator.checks).toMatchObject([{ address: other, draftId }])
+    expect((await agent.get(sent.headers.location!)).text).toContain(`href="/drafts/${draftId}"`)
+  })
+
+  it('is not offered to someone who can only view', async () => {
+    const { text } = await shown('view')
+
+    expect(text).not.toContain(add)
+    expect(text).not.toContain('Add another page')
+    expect(text).not.toContain('href="/checks/new"')
+    expect(text).toContain(`href="${page}"`)
+  })
+
+  it.each(['being-published', 'approved', 'rejected'] as const)('is not offered once a draft is %s', async state => {
+    const { text } = await shown('change', state)
+
+    expect(text).not.toContain(add)
+    expect(text).not.toContain('href="/checks/new"')
+  })
+
+  it.each([`/drafts/${draftId}`, `/drafts/${draftId}/review`])(
+    'is offered until the draft has 10 pages, and then says why it is not: %s',
+    async address => {
+      const nine = await shown('change', 'waiting-for-review', 9)
+      const ten = await shown('change', 'waiting-for-review', 10)
+      const full = 'No more pages can be added: a draft can have at most 10.'
+
+      const more = (await nine.agent.get(address).expect(200)).text
+      const none = (await ten.agent.get(address).expect(200)).text
+
+      expect(more).toContain(add)
+      expect(more).not.toContain(full)
+      expect(none).not.toContain(add)
+      expect(none).toContain(full)
+    },
+  )
 })
 
 describe('a draft', () => {

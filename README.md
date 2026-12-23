@@ -240,12 +240,12 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 | ---- | ----- | ------------ |
 | `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when. Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
-| `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read |
-| `/drafts/:id` | View | The draft, with any answers a person has given so far. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+| `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read. For a page asked for as an addition to a draft, it links to that draft from the start |
+| `/drafts/:id` | View | The draft, with any answers a person has given so far, and the pages it was read from. While it is waiting for review, someone with the change level can review it, add another page to it (up to 10) or reject it from here. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
 | `/drafts/:id/review` | Change | [Reviews a draft](#reviewing-a-draft) that is waiting for review: each question about the scheme, with what the validator found beside it |
 | `/drafts/:id/review/check` | Change | The scheme as it stands, and what is still to be answered. Once nothing is, a button to [approve and publish it](#approving-or-rejecting-a-draft) |
 | `/drafts/:id/reject` | Change | Rejects a draft, with a reason |
-| `/drafts/:id/pages/new` | Change | Asks for another page about the same scheme to be added to the draft |
+| `/drafts/:id/pages/new` | Change | Asks for another page about the same scheme to be added to the draft. If the validator will not add it, the page says why |
 
 - The pages do not update by themselves. A check usually takes a minute or two: refresh the page to see how it is getting on.
 - Text from an outside page is shown as plain text, never as part of the page. A link is made only to a secure web address.

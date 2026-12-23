@@ -46,7 +46,8 @@
           {% for question in review.unclear %}<li><a class="govuk-link" href="{{ question.href }}">{{ question.text }}</a></li>{% endfor %}
         </ul>
       {% endif %}
-      <p class="govuk-body">If the details are on another page, <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/pages/new">add a page to the draft</a>. Save your answers first.</p>
+      <h2 class="govuk-heading-s">If some of the details are on another page</h2>
+      <p class="govuk-body">{% if draft.fullAt %}No more pages can be added: a draft can have at most {{ draft.fullAt }}.{% else %}Save your answers first, then <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/pages/new">add another page to the draft</a>.{% endif %}</p>
     </div>
   </div>
 

@@ -3,6 +3,7 @@ import { Router } from 'express'
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import checkRoutes from './checks'
+import draftReviewRoutes from './draftReview'
 import schemeAddingRoutes from './schemeAdding'
 import schemeChangeRoutes from './schemeChanges'
 import schemeRoutes from './schemes'
@@ -23,6 +24,7 @@ export default function routes(services: Services): Router {
   // Only where the website has been told where the funding validator is. Otherwise its pages give "Page not found"
   if (services.validator) {
     router.use(checkRoutes(services.validator, services))
+    router.use(draftReviewRoutes(services.validator, services))
   }
 
   return router

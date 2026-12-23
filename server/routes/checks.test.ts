@@ -34,6 +34,7 @@ function evidence(text: string, address = page) {
 function aDraft(): Draft {
   return {
     id: draftId,
+    version: 3,
     state: 'waiting-for-review',
     pages: [{ checkId: '1a2b3c4d-0000-4000-8000-000000000002', address: page, fetchedAt }],
     builtAt: '2026-12-22T10:02:00Z',
@@ -44,6 +45,7 @@ function aDraft(): Draft {
         values: [{ value: 'Growth Grant', asRead: 'Growth Grant', evidence: [evidence('Growth Grant')] }],
         problems: [],
         correction: null,
+        answered: false,
       },
       amount: {
         mark: 'unclear',
@@ -61,15 +63,17 @@ function aDraft(): Draft {
         ],
         problems: [],
         correction: null,
+        answered: false,
       },
       url: {
         mark: 'unclear',
         values: [{ value: null, asRead: 'www.example.org', evidence: [evidence('Website: www.example.org')] }],
         problems: ['A web address must start with https://'],
         correction: null,
+        answered: false,
       },
-      sectors: { mark: 'for-person-to-decide', values: [], problems: [], correction: null },
-      closesOn: { mark: 'page-does-not-say', values: [], problems: [], correction: null },
+      sectors: { mark: 'for-person-to-decide', values: [], problems: [], correction: null, answered: false },
+      closesOn: { mark: 'page-does-not-say', values: [], problems: [], correction: null, answered: false },
     },
     parts: [
       {
@@ -491,6 +495,7 @@ describe('a draft', () => {
       values: [{ value: 'None', asRead: 'None', evidence: [evidence('')] }],
       problems: [],
       correction: null,
+      answered: false,
     }
     draft.parts = [{ heading: 'About the fund', mayAnswer: [], evidence: evidence('A fund for growth') }]
     const validator = new FakeValidator()

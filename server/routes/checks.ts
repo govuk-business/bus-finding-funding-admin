@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express'
 import type { Services } from '../services'
 import type { Validator } from '../data/validator/validator'
 import ValidatorError from '../data/validator/validatorError'
+import type { Draft } from '../data/validator/types'
 import isSecureAddress from '../checks/addresses'
 import { checkShown, draftShown } from '../checks/display'
 import type { FieldError } from '../schemes/form'
@@ -11,7 +12,7 @@ import { needs } from '../signIn/levels'
 const LONGEST_ADDRESS = 2048
 
 /** An ID as the validator writes one. Anything else cannot be a check or a draft */
-const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** What is wrong with an address, before it is sent, or undefined if nothing is */
 function addressProblem(address: string): string | undefined {
@@ -41,8 +42,47 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
     res.status(404).render('pages/pageNotFound')
   }
 
-  const showAskPage = (res: Response, address: string, errors: FieldError[], status = 200) => {
-    res.status(status).render('pages/checks/ask', { address, errors, errorFor: { address: errors[0]?.text } })
+  /** The page that asks for an address: for a new draft, or for a further page of the draft given */
+  const showAskPage = (res: Response, address: string, errors: FieldError[], status = 200, draft?: Draft) => {
+    res.status(status).render('pages/checks/ask', {
+      address,
+      errors,
+      errorFor: { address: errors[0]?.text },
+      draftId: draft?.id,
+    })
+  }
+
+  const ask = async (req: Request, res: Response, draft?: Draft) => {
+    const sent = (req.body as { address?: unknown }).address
+    const address = typeof sent === 'string' ? sent.trim() : ''
+    const problem = addressProblem(address)
+    if (problem) {
+      showAskPage(res, address, [{ href: '#address', text: problem }], 400, draft)
+      return
+    }
+    try {
+      const check = await validator.askForCheck(address, res.locals.user!.ref, draft?.id)
+      res.redirect(303, `/checks/${encodeURIComponent(check.id)}`)
+    } catch (error) {
+      if (error instanceof ValidatorError && error.kind === 'not-allowed') {
+        const text = error.detail ?? 'The validator will not check this address'
+        showAskPage(res, address, [{ href: '#address', text }], 400, draft)
+      } else if (error instanceof ValidatorError && error.kind === 'too-many') {
+        const text = `You have asked for as many checks as you can in an hour. Try again in ${wait(error.retryAfterSeconds)}`
+        showAskPage(res, address, [{ href: '#address', text }], 429, draft)
+      } else {
+        throw error
+      }
+    }
+  }
+
+  /** The draft asked for, or undefined once the answer has been sent, because there is none or it has been decided */
+  const draftToAddTo = async (req: Request<{ id: string }>, res: Response): Promise<Draft | undefined> => {
+    const draft = ID.test(req.params.id) ? await validator.getDraft(req.params.id) : undefined
+    if (draft?.state === 'waiting-for-review') return draft
+    if (draft) res.redirect(303, `/drafts/${draft.id}`)
+    else notFound(res)
+    return undefined
   }
 
   router.get('/checks', needs('view'), async (_req: Request, res: Response) => {
@@ -54,28 +94,16 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
     showAskPage(res, '', [])
   })
 
-  router.post('/checks', needs('change'), async (req: Request, res: Response) => {
-    const sent = (req.body as { address?: unknown }).address
-    const address = typeof sent === 'string' ? sent.trim() : ''
-    const problem = addressProblem(address)
-    if (problem) {
-      showAskPage(res, address, [{ href: '#address', text: problem }], 400)
-      return
-    }
-    try {
-      const check = await validator.askForCheck(address, res.locals.user!.ref)
-      res.redirect(303, `/checks/${encodeURIComponent(check.id)}`)
-    } catch (error) {
-      if (error instanceof ValidatorError && error.kind === 'not-allowed') {
-        const text = error.detail ?? 'The validator will not check this address'
-        showAskPage(res, address, [{ href: '#address', text }], 400)
-      } else if (error instanceof ValidatorError && error.kind === 'too-many') {
-        const text = `You have asked for as many checks as you can in an hour. Try again in ${wait(error.retryAfterSeconds)}`
-        showAskPage(res, address, [{ href: '#address', text }], 429)
-      } else {
-        throw error
-      }
-    }
+  router.post('/checks', needs('change'), (req: Request, res: Response) => ask(req, res))
+
+  router.get('/drafts/:id/pages/new', needs('change'), async (req: Request<{ id: string }>, res: Response) => {
+    const draft = await draftToAddTo(req, res)
+    if (draft) showAskPage(res, '', [], 200, draft)
+  })
+
+  router.post('/drafts/:id/pages', needs('change'), async (req: Request<{ id: string }>, res: Response) => {
+    const draft = await draftToAddTo(req, res)
+    if (draft) await ask(req, res, draft)
   })
 
   router.get('/checks/:id', needs('view'), async (req: Request<{ id: string }>, res: Response) => {

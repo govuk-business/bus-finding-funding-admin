@@ -35,6 +35,8 @@ declare module 'express-session' {
     schemeSaved?: string
     /** The scheme that was just added, for its page to say so once */
     schemeAdded?: string
+    /** The draft whose answers were just saved, for its review page to say so once */
+    draftSaved?: string
   }
 }
 

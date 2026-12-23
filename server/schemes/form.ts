@@ -169,6 +169,16 @@ export function toForm(scheme: Scheme, sourceType: string | null | undefined, li
   ) as FormValues
 }
 
+/** The values of every field, whatever the type of scheme, for a form where the type can still change */
+export function valuesForEveryField(values: Record<string, unknown>, lists: Lists): FormValues {
+  return Object.assign(
+    { id: typeof values.id === 'string' ? values.id : '', type: typeof values.type === 'string' ? values.type : '' },
+    ...FIELDS.map(field => fieldValues(field, values[field.property])),
+    areaValues(values.areas as Areas | null | undefined, lists),
+    amountValues(values.amount as { min?: number | null; max?: number | null } | null | undefined),
+  ) as FormValues
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // From the form to a scheme
 
@@ -177,7 +187,8 @@ function namesOf(field: Field): string[] {
   return field.kind === 'date' ? DATE_PARTS.map(part => `${field.property}-${part}`) : [field.property]
 }
 
-const same = (sent: FormValues, given: FormValues, names: string[]) =>
+/** Whether these fields hold the same in both */
+export const isSame = (sent: FormValues, given: FormValues, names: string[]): boolean =>
   names.every(name => normalised(sent[name]) === normalised(given[name]))
 
 /** A field's value for comparing. A browser sends one ticked box as text and none at all, not as a list */
@@ -337,10 +348,70 @@ function amountFrom(sent: FormValues): { value?: unknown; errors: FieldError[] }
   }
 }
 
+const AREA_FIELDS = ['countries', 'regions', 'localAuthorities']
+
+/** Every property with fields on the form, but the amount, which has two ends, and the ID and type, which come first */
+export const PROPERTIES = [...FIELDS.map(field => field.property), 'areas']
+
+const fieldNamed = (property: string) => FIELDS.find(field => field.property === property)
+
+/** Whether it is answered by choosing one of a few, where "Not known" is one of them unless it is needed */
+export const isChoice = (property: string): boolean =>
+  ['choice', 'premisesTenure', 'yesNo'].includes(fieldNamed(property)?.kind ?? '')
+
+/** Whether every scheme must have it */
+export const isNeeded = (property: string): boolean => fieldNamed(property)?.required ?? false
+
+/** The only type of scheme that has it, or undefined if every type does */
+export const typeWith = (property: string): string | undefined => fieldNamed(property)?.forType
+
+/** What was entered for one property. Nothing entered is null, or an error if `needed` */
+export function enteredFor(property: string, sent: FormValues, lists: Lists, needed = false): Parsed {
+  const field = fieldNamed(property)
+  return field ? fieldFrom({ ...field, required: needed }, sent, lists) : areasFrom(sent, lists)
+}
+
+/** The names of the form's fields for one property */
+export function fieldsOf(property: string): string[] {
+  const field = fieldNamed(property)
+  return field ? namesOf(field) : AREA_FIELDS
+}
+
+/** Whether what was entered for one property is as the form was given it */
+export const isAsGiven = (property: string, sent: FormValues, given: FormValues): boolean =>
+  isSame(sent, given, fieldsOf(property))
+
+/** What was entered for the two ends of the amount */
+export function amountEntered(sent: FormValues): { min: number | null; max: number | null; errors: FieldError[] } {
+  const { value, errors } = amountFrom(sent)
+  const { min = null, max = null } = (value ?? {}) as { min?: number; max?: number }
+  return { min, max, errors }
+}
+
 export interface FromForm {
   /** The whole scheme to send. Left out when there are errors */
   scheme?: ChangedScheme
   errors: FieldError[]
+}
+
+/** Sorts errors in the order of the form. Where and the amounts come after the types of organisation */
+export function downTheForm(a: FieldError, b: FieldError): number {
+  const names = FIELDS.flatMap(namesOf)
+  const after = names.indexOf('legalStructures') + 1
+  const order = [
+    'id',
+    'type',
+    ...names.slice(0, after),
+    ...AREA_FIELDS,
+    'amountMin',
+    'amountMax',
+    ...names.slice(after),
+  ]
+  const place = (error: FieldError) => {
+    const at = order.indexOf(error.href.slice(1))
+    return at >= 0 ? at : order.length
+  }
+  return place(a) - place(b)
 }
 
 /**
@@ -355,7 +426,7 @@ export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues | u
   const changed: Record<string, unknown> = structuredClone(scheme) as unknown as Record<string, unknown>
 
   fieldsFor(scheme.type).forEach(field => {
-    if (given && same(sent, given, namesOf(field))) {
+    if (given && isSame(sent, given, namesOf(field))) {
       return
     }
     const parsed = fieldFrom(field, sent, lists)
@@ -363,36 +434,18 @@ export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues | u
     else changed[field.property] = parsed.value
   })
 
-  if (!given || !same(sent, given, ['countries', 'regions', 'localAuthorities'])) {
+  if (!given || !isSame(sent, given, ['countries', 'regions', 'localAuthorities'])) {
     const areas = areasFrom(sent, lists)
     if (areas.error) errors.push(areas.error)
     else changed.areas = areas.value
   }
-  if (!given || !same(sent, given, ['amountMin', 'amountMax'])) {
+  if (!given || !isSame(sent, given, ['amountMin', 'amountMax'])) {
     const amount = amountFrom(sent)
     errors.push(...amount.errors)
     if (!amount.errors.length) changed.amount = amount.value
   }
 
-  // The order of the form, so that the summary of errors goes down the page. Where and the amounts come after the
-  // types of organisation
-  const names = FIELDS.flatMap(namesOf)
-  const after = names.indexOf('legalStructures') + 1
-  const order = [
-    ...names.slice(0, after),
-    'countries',
-    'regions',
-    'localAuthorities',
-    'amountMin',
-    'amountMax',
-    ...names.slice(after),
-  ]
-  const place = (error: FieldError) => {
-    const at = order.indexOf(error.href.slice(1).replace(/-day$/, ''))
-    const index = at >= 0 ? at : order.indexOf(error.href.slice(1))
-    return index >= 0 ? index : order.length
-  }
-  errors.sort((a, b) => place(a) - place(b))
+  errors.sort(downTheForm)
   return errors.length ? { errors } : { scheme: changed as unknown as ChangedScheme, errors }
 }
 
@@ -419,6 +472,18 @@ export function forPage(values: FormValues): FormValues {
 const ID = /^[a-z0-9]+([_-][a-z0-9]+)*$/
 const LONGEST_ID = 100
 
+/** What is wrong with an ID for a new scheme, or undefined if nothing is */
+export function idProblem(id: string): string | undefined {
+  if (!id) return 'Enter an ID for the scheme'
+  if (id === 'new') return 'The ID cannot be "new", because that is the address of this page. Choose another'
+  if (id.length > LONGEST_ID || !ID.test(id)) {
+    return `The ID must be lower case letters and numbers, joined by hyphens or underscores, and at most ${LONGEST_ID} characters`
+  }
+  return undefined
+}
+
+export const CHOOSE_TYPE = 'Choose whether it is a loan, a grant or equity investment'
+
 export interface FromNewForm {
   scheme?: NewScheme
   errors: FieldError[]
@@ -432,21 +497,10 @@ export function newSchemeFrom(sent: FormValues, lists: Lists): FromNewForm {
   const errors: FieldError[] = []
   const id = one(sent.id).trim()
   const type = one(sent.type).trim()
-  if (!id) {
-    errors.push({ href: '#id', text: 'Enter an ID for the scheme' })
-  } else if (id === 'new') {
-    errors.push({
-      href: '#id',
-      text: 'The ID cannot be "new", because that is the address of this page. Choose another',
-    })
-  } else if (id.length > LONGEST_ID || !ID.test(id)) {
-    errors.push({
-      href: '#id',
-      text: `The ID must be lower case letters and numbers, joined by hyphens or underscores, and at most ${LONGEST_ID} characters`,
-    })
-  }
+  const problem = idProblem(id)
+  if (problem) errors.push({ href: '#id', text: problem })
   if (!lists.fundingTypes.some(item => item.code === type)) {
-    errors.push({ href: '#type', text: 'Choose whether it is a loan, a grant or equity investment' })
+    errors.push({ href: '#type', text: CHOOSE_TYPE })
   }
   const base = { id, type } as unknown as Scheme
   const { scheme, errors: fieldErrorsFound } = fromForm(sent, base, undefined, lists)

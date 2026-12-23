@@ -27,3 +27,16 @@ export function formPage({ lists, values, errors = [], others = [] }: FormPageVa
     },
   }
 }
+
+/** What the person entered, without the form's token */
+export function sentValues(body: Record<string, unknown>): FormValues {
+  const values: FormValues = {}
+  Object.entries(body ?? {}).forEach(([name, value]) => {
+    if (name === '_csrf') return
+    if (typeof value === 'string') values[name] = value
+    else if (Array.isArray(value)) values[name] = value.filter((item): item is string => typeof item === 'string')
+  })
+  return values
+}
+
+export const ALREADY_USED = 'There is already a scheme with this ID, or there was one. Find it, or choose another ID'

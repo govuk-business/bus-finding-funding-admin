@@ -1,0 +1,330 @@
+{#
+  Every question about a scheme, for the pages that add one, change one and review a draft. Include it inside a form.
+  It uses the page's own values: see formPage in server/routes/schemeForm.ts. `adding` or `review` offers the ID, the
+  type and the details for every type. `review` also shows what the funding validator found beside each question, and a
+  box to tick for a blank that is meant: see reviewPage in server/routes/draftReview.ts
+#}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+{% from "./evidence.njk" import evidence %}
+{% from "./lines.njk" import lines %}
+
+{# A box to tick for a blank that is meant. Only on a review #}
+{% macro blankBox(name) %}
+  {% if review.blanks[name] %}
+    {{ govukCheckboxes({
+      idPrefix: "blank-" + name,
+      name: "blank",
+      classes: "govuk-checkboxes--small",
+      values: values.blank,
+      items: [{ value: name, html: (review.blanks[name].text | escape) + '<span class="govuk-visually-hidden">: ' + (review.blanks[name].label | escape) + '</span>' }]
+    }) }}
+  {% endif %}
+{% endmacro %}
+
+{# What the validator found for a question. The words are from an outside page, so they are only ever shown as text #}
+{% macro found(property) %}
+  {% set item = review.items[property] %}
+  {% if item.unclear %}<p class="govuk-body govuk-!-margin-bottom-2">{{ govukTag({ text: "Unclear", classes: "govuk-tag--yellow" }) }}</p>{% endif %}
+  {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-bottom-2">{{ problem }}</p>{% endfor %}
+  {% for value in item.values %}
+    <p class="govuk-body-s govuk-!-margin-bottom-1 govuk-!-font-weight-bold app-break-anywhere">{% if value.lines | length %}{{ lines(value.lines) }}{% elif value.asRead %}{{ value.asRead }}{% else %}Does not fit{% endif %}</p>
+    {% if (value.lines | length) and value.asRead %}<p class="govuk-body-s govuk-!-margin-bottom-1 app-break-anywhere">The site’s words: {{ value.asRead }}</p>{% endif %}
+    {% for one in value.evidence %}{{ evidence(one, true) }}{% endfor %}
+  {% else %}
+    <p class="govuk-body-s govuk-!-margin-bottom-2">{% if property == "id" %}Suggested from the provider and the name, unless you have changed it.{% elif property == "checkedOn" %}Today, unless you have changed it, as you are checking it now.{% else %}The pages give no value for this.{% endif %}</p>
+  {% endfor %}
+  {% for part in item.parts %}
+    {% set partHtml %}{{ evidence(part.evidence, true) }}{% endset %}
+    {{ govukDetails({ summaryText: "May help: " + part.heading, html: partHtml, classes: "govuk-!-margin-bottom-2 app-break-anywhere" }) }}
+  {% endfor %}
+{% endmacro %}
+
+{#
+  Around one question. On a review, what the validator found is beside it. These are two macros, not one with a
+  `call` block, because what is inside a `call` block cannot see the default values of the macro it is in
+#}
+{% macro startQuestion() %}
+  {% if review %}<div class="govuk-grid-row app-review-question"><div class="govuk-grid-column-one-half">{% endif %}
+{% endmacro %}
+{% macro endQuestion(property) %}
+  {% if review %}{{ blankBox(property) }}</div><div class="govuk-grid-column-one-half">{{ found(property) }}</div></div>{% endif %}
+{% endmacro %}
+
+{% macro textField(property, hint = "", long = false, width = "") %}
+{{ startQuestion() }}
+  {% if long %}
+    {{ govukTextarea({
+      label: { text: labels[property], classes: "govuk-label--s" },
+      hint: { text: hint } if hint else undefined,
+      id: property,
+      name: property,
+      rows: 4,
+      value: values[property],
+      errorMessage: { text: errorFor[property] } if errorFor[property] else undefined
+    }) }}
+  {% else %}
+    {{ govukInput({
+      label: { text: labels[property], classes: "govuk-label--s" },
+      hint: { text: hint } if hint else undefined,
+      id: property,
+      name: property,
+      value: values[property],
+      classes: width,
+      spellcheck: false,
+      errorMessage: { text: errorFor[property] } if errorFor[property] else undefined
+    }) }}
+  {% endif %}
+{{ endQuestion(property) }}
+{% endmacro %}
+
+{% macro dateField(property, hint = "For example, 27 3 2026") %}
+{{ startQuestion() }}
+  {{ govukDateInput({
+    id: property,
+    namePrefix: property,
+    fieldset: { legend: { text: labels[property], classes: "govuk-fieldset__legend--s" } },
+    hint: { text: hint },
+    errorMessage: { text: errorFor[property] } if errorFor[property] else undefined,
+    items: [
+      { name: "day", label: "Day", classes: "govuk-input--width-2" + (" govuk-input--error" if errorFor[property]), value: values[property + "-day"] },
+      { name: "month", label: "Month", classes: "govuk-input--width-2" + (" govuk-input--error" if errorFor[property]), value: values[property + "-month"] },
+      { name: "year", label: "Year", classes: "govuk-input--width-4" + (" govuk-input--error" if errorFor[property]), value: values[property + "-year"] }
+    ]
+  }) }}
+{{ endQuestion(property) }}
+{% endmacro %}
+
+{# Checkboxes for codes from one of the fixed lists. None ticked means any #}
+{% macro checkboxesField(property, items, hint = "Leave them all unticked if it is open to any") %}
+{{ startQuestion() }}
+  {% set boxes = [] %}
+  {% for item in items %}
+    {% set boxes = (boxes.push({ value: item.code, text: item.name }), boxes) %}
+  {% endfor %}
+  {{ govukCheckboxes({
+    idPrefix: property,
+    name: property,
+    classes: "govuk-checkboxes--small",
+    fieldset: { legend: { text: labels[property], classes: "govuk-fieldset__legend--s" } },
+    hint: { text: "Choose all that apply, or tick the box underneath" if review.blanks[property] else hint },
+    values: values[property],
+    errorMessage: { text: errorFor[property] } if errorFor[property] else undefined,
+    items: boxes
+  }) }}
+{{ endQuestion(property) }}
+{% endmacro %}
+
+{# Radios for one code from a list, with a choice for none where it is not needed #}
+{% macro choiceField(property, items, required = false, noneText = "Not known") %}
+{{ startQuestion() }}
+  {% set choices = [] %}
+  {% for item in items %}
+    {% set choices = (choices.push({ value: item.code, text: item.name }), choices) %}
+  {% endfor %}
+  {% if not required %}
+    {# The GOV.UK radios never mark an empty value as chosen, so this one is marked here. On a review of something
+       unclear, nothing is chosen until the person chooses #}
+    {% set choices = (choices.push({ value: "", text: noneText, checked: not values[property] and not (review and values[property] === undefined) }), choices) %}
+  {% endif %}
+  {{ govukRadios({
+    idPrefix: property,
+    name: property,
+    classes: "govuk-radios--small",
+    fieldset: { legend: { text: labels[property], classes: "govuk-fieldset__legend--s" } },
+    value: values[property],
+    errorMessage: { text: errorFor[property] } if errorFor[property] else undefined,
+    items: choices
+  }) }}
+{{ endQuestion(property) }}
+{% endmacro %}
+
+{% macro yesNoField(property) %}
+  {{ choiceField(property, [{ code: "yes", name: "Yes" }, { code: "no", name: "No" }]) }}
+{% endmacro %}
+
+{% set everyType = adding or review %}
+{% if everyType %}
+{{ startQuestion() }}
+{{ govukInput({
+  label: { text: "ID", classes: "govuk-label--s" },
+  hint: { text: "A permanent name for the scheme, in lower case letters and numbers joined by hyphens or underscores. For example, start_up_loans_uk. It cannot change." },
+  id: "id",
+  name: "id",
+  value: values.id,
+  spellcheck: false,
+  autocomplete: "off",
+  classes: "govuk-!-width-two-thirds",
+  errorMessage: { text: errorFor.id } if errorFor.id else undefined
+}) }}
+{{ endQuestion("id") }}
+
+{% set typeItems = [] %}
+{% for item in lists.fundingTypes %}
+  {% set typeItems = (typeItems.push({ value: item.code, text: item.name }), typeItems) %}
+{% endfor %}
+{{ startQuestion() }}
+{{ govukRadios({
+  idPrefix: "type",
+  name: "type",
+  fieldset: { legend: { text: "Type of funding", classes: "govuk-fieldset__legend--s" } },
+  hint: { text: "It cannot change. A scheme that becomes another type is a new scheme." },
+  value: values.type,
+  errorMessage: { text: errorFor.type } if errorFor.type else undefined,
+  items: typeItems
+}) }}
+{{ endQuestion("type") }}
+{% endif %}
+
+<h2 class="govuk-heading-m">About the scheme</h2>
+{{ textField("name") }}
+{{ textField("provider", "The organisation that runs it") }}
+{{ textField("summary", "What it offers, in a sentence or two", true) }}
+{{ textField("whoCanApply", "", true) }}
+{{ textField("url", "Its own page, starting with https://") }}
+{{ textField("applicationUrl", "If it is the same page, or there is no form to apply, tick the box underneath" if review.blanks.applicationUrl else "Leave empty if it is the same page, or there is no form to apply") }}
+{# Not something the validator holds #}
+{% if not review %}{{ choiceField("sourceType", lists.sourceTypes) }}{% endif %}
+
+<h2 class="govuk-heading-m">Status and dates</h2>
+{{ choiceField("status", lists.statuses, true) }}
+{{ dateField("statusCheckedOn") }}
+{{ textField("replacedBy", "The ID of the scheme that takes over from this one, if there is one", false, "govuk-!-width-two-thirds") }}
+{{ textField("nextRound", "When it opens again, in words, for example Spring 2027") }}
+{{ dateField("checkedOn", "When someone last checked its details against its own page. For example, 27 3 2026") }}
+{{ dateField("reviewBy") }}
+{{ dateField("closesOn") }}
+
+<h2 class="govuk-heading-m">Who it is for</h2>
+{{ checkboxesField("sectors", lists.sectors) }}
+{{ checkboxesField("purposes", lists.purposes) }}
+{{ checkboxesField("businessStages", lists.businessStages) }}
+{{ checkboxesField("legalStructures", lists.legalStructures) }}
+
+<h2 class="govuk-heading-m">Where</h2>
+{% if not review %}<p class="govuk-body">Leave all of these empty if it covers the whole of the UK.</p>{% endif %}
+{{ startQuestion() }}
+{% set boxes = [] %}
+{% for name in areaNames.countries %}{% set boxes = (boxes.push({ value: name, text: name }), boxes) %}{% endfor %}
+{{ govukCheckboxes({
+  idPrefix: "countries",
+  name: "countries",
+  classes: "govuk-checkboxes--small",
+  fieldset: { legend: { text: "Countries", classes: "govuk-fieldset__legend--s" } },
+  values: values.countries,
+  errorMessage: { text: errorFor.countries } if errorFor.countries else undefined,
+  items: boxes
+}) }}
+{% set boxes = [] %}
+{% for name in areaNames.regions %}{% set boxes = (boxes.push({ value: name, text: name }), boxes) %}{% endfor %}
+{{ govukCheckboxes({
+  idPrefix: "regions",
+  name: "regions",
+  classes: "govuk-checkboxes--small",
+  fieldset: { legend: { text: "Regions of England", classes: "govuk-fieldset__legend--s" } },
+  values: values.regions,
+  errorMessage: { text: errorFor.regions } if errorFor.regions else undefined,
+  items: boxes
+}) }}
+{{ govukTextarea({
+  label: { text: "Local authorities", classes: "govuk-label--s" },
+  hint: { text: "One to a line, by name or code. A county stands for all of its districts." },
+  id: "localAuthorities",
+  name: "localAuthorities",
+  rows: 6,
+  spellcheck: false,
+  value: values.localAuthorities,
+  errorMessage: { text: errorFor.localAuthorities } if errorFor.localAuthorities else undefined
+}) }}
+{{ endQuestion("areas") }}
+
+<h2 class="govuk-heading-m">The money</h2>
+{{ startQuestion() }}
+{{ govukInput({
+  label: { text: "Smallest amount", classes: "govuk-label--s" },
+  hint: { text: "In whole pounds" if review else "In whole pounds. Leave empty if there is no smallest amount" },
+  id: "amountMin",
+  name: "amountMin",
+  inputmode: "numeric",
+  prefix: { text: "£" },
+  classes: "govuk-input--width-10",
+  spellcheck: false,
+  value: values.amountMin,
+  errorMessage: { text: errorFor.amountMin } if errorFor.amountMin else undefined
+}) }}
+{{ blankBox("amountMin") }}
+{{ govukInput({
+  label: { text: "Largest amount", classes: "govuk-label--s" },
+  hint: { text: "In whole pounds" if review else "In whole pounds. Leave empty if there is no limit" },
+  id: "amountMax",
+  name: "amountMax",
+  inputmode: "numeric",
+  prefix: { text: "£" },
+  classes: "govuk-input--width-10",
+  spellcheck: false,
+  value: values.amountMax,
+  errorMessage: { text: errorFor.amountMax } if errorFor.amountMax else undefined
+}) }}
+{{ blankBox("amountMax") }}
+{{ endQuestion("amount") }}
+{{ checkboxesField("spendTypes", lists.spendTypes, "Leave them all unticked if it is not known") }}
+{{ choiceField("supportSpeed", lists.supportSpeeds) }}
+{{ textField("decisionTime", "In words, for example 6 to 8 weeks") }}
+{{ yesNoField("matchFundingRequired") }}
+{{ startQuestion() }}
+{{ govukInput({
+  label: { text: labels.matchFundingPercent, classes: "govuk-label--s" },
+  hint: { text: "A whole number from 0 to 100" if review.blanks.matchFundingPercent else "A whole number from 0 to 100. Leave empty if it is not known" },
+  id: "matchFundingPercent",
+  name: "matchFundingPercent",
+  inputmode: "numeric",
+  suffix: { text: "%" },
+  classes: "govuk-input--width-3",
+  spellcheck: false,
+  value: values.matchFundingPercent,
+  errorMessage: { text: errorFor.matchFundingPercent } if errorFor.matchFundingPercent else undefined
+}) }}
+{{ endQuestion("matchFundingPercent") }}
+{{ yesNoField("premisesRequired") }}
+{{ choiceField("premisesTenure", premisesTenures) }}
+
+{% if everyType %}
+  <p class="govuk-body">Fill in only the section for the type of funding chosen at the top. The others are not kept.</p>
+{% endif %}
+
+{% if everyType or scheme.type == "loan" %}
+  <h2 class="govuk-heading-m">{{ "If it is a loan" if everyType else "About the loan" }}</h2>
+  {{ textField("interestRate") }}
+  {{ textField("repaymentTerm") }}
+  {{ textField("fees") }}
+{% endif %}
+{% if everyType or scheme.type == "grant" %}
+  <h2 class="govuk-heading-m">{{ "If it is a grant" if everyType else "About the grant" }}</h2>
+  {{ textField("contribution", "How much of the cost the grant pays") }}
+  {{ yesNoField("paidInArrears") }}
+  {{ yesNoField("subsidyControlApplies") }}
+{% endif %}
+{% if everyType or scheme.type == "equity" %}
+  <h2 class="govuk-heading-m">{{ "If it is equity investment" if everyType else "About the investment" }}</h2>
+  {{ textField("investmentType", "For example, venture capital") }}
+  {{ yesNoField("ownershipExchangeRequired") }}
+  {{ yesNoField("followOnInvestmentAvailable") }}
+{% endif %}
+
+<h2 class="govuk-heading-m">Eligibility</h2>
+{{ startQuestion() }}
+{{ govukTextarea({
+  label: { text: "Eligibility statements", classes: "govuk-label--s" },
+  hint: { text: "What a business must be or do to apply. One to a line. At least one is needed." },
+  id: "eligibility",
+  name: "eligibility",
+  rows: 6,
+  value: values.eligibility,
+  errorMessage: { text: errorFor.eligibility } if errorFor.eligibility else undefined
+}) }}
+{{ endQuestion("eligibility") }}

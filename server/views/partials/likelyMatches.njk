@@ -1,0 +1,59 @@
+{# The schemes that may be the same as a draft, if it is still waiting for review. It uses the page's `draft` #}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{% if draft.likelyMatches %}
+  {% set matches = draft.likelyMatches %}
+  <h2 class="govuk-heading-m">Schemes that may be the same</h2>
+  {% if not matches.publishedRead %}
+    {{ govukWarningText({ text: "The published list could not be read, so it was not looked at. Try again later." }) }}
+  {% endif %}
+  {% if (matches.published | length) or (matches.waitingForReview | length) %}
+    <p class="govuk-body">Most alike first. Check each one before going on: nothing is joined without a person deciding.</p>
+    {% if matches.published | length %}
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-table__caption--s">Published</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Scheme</th>
+            <th scope="col" class="govuk-table__header">Provider</th>
+            <th scope="col" class="govuk-table__header">Why</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          {% for scheme in matches.published %}
+            <tr class="govuk-table__row">
+              <td class="govuk-table__cell app-break-anywhere"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">{{ scheme.name }}</a></td>
+              <td class="govuk-table__cell app-break-anywhere">{{ scheme.provider }}</td>
+              <td class="govuk-table__cell">{{ scheme.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    {% if matches.waitingForReview | length %}
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-table__caption--s">Drafts waiting for review</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header">Draft</th>
+            <th scope="col" class="govuk-table__header">Provider</th>
+            <th scope="col" class="govuk-table__header">Why</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          {% for other in matches.waitingForReview %}
+            <tr class="govuk-table__row">
+              <td class="govuk-table__cell app-break-anywhere"><a class="govuk-link" href="/drafts/{{ other.draftId | urlencode }}">{{ other.name if other.name else "No name found" }}</a></td>
+              <td class="govuk-table__cell app-break-anywhere">{{ other.provider if other.provider else "None found" }}</td>
+              <td class="govuk-table__cell">{{ other.reason }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  {% elif matches.publishedRead %}
+    <p class="govuk-body">None found on the published list or among the drafts waiting for review.</p>
+  {% else %}
+    <p class="govuk-body">None found among the drafts waiting for review.</p>
+  {% endif %}
+{% endif %}

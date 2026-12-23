@@ -6,15 +6,17 @@ import LoggableError from '../../utils/loggableError'
  * - refused: the validator did not accept the website's token. A setting is wrong
  * - not-allowed: the validator would not check the address, for the reason in `detail`, such as it not being a secure
  *   web address
+ * - changed: the draft has changed since the person read it, or has been decided, so nothing was saved
  * - too-many: the person has asked for too many checks in the last hour. `retryAfterSeconds` says how long to wait
  * - unexpected: the validator answered in a way the website does not expect. A mistake in the website
  */
-export type ValidatorErrorKind = 'unavailable' | 'refused' | 'not-allowed' | 'too-many' | 'unexpected'
+export type ValidatorErrorKind = 'unavailable' | 'refused' | 'not-allowed' | 'changed' | 'too-many' | 'unexpected'
 
 const STATUS: Record<ValidatorErrorKind, number> = {
   unavailable: 503,
   refused: 500,
   'not-allowed': 400,
+  changed: 409,
   'too-many': 429,
   unexpected: 500,
 }

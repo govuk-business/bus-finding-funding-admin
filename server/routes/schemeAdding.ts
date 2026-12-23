@@ -7,23 +7,10 @@ import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import { nameOf, schemeRows } from '../schemes/display'
 import { fieldErrors, newSchemeFrom, type FieldError, type FormValues } from '../schemes/form'
-import { formPage } from './schemeForm'
+import { ALREADY_USED, formPage, sentValues } from './schemeForm'
 
 /** How long an added scheme is remembered, so that a second press of the button does not try to add it again */
 const REMEMBERED_FOR = 10 * 60 * 1000
-
-/** What the person entered, without the form's token */
-function sentValues(body: Record<string, unknown>): FormValues {
-  const values: FormValues = {}
-  Object.entries(body ?? {}).forEach(([name, value]) => {
-    if (name === '_csrf') return
-    if (typeof value === 'string') values[name] = value
-    else if (Array.isArray(value)) values[name] = value.filter((item): item is string => typeof item === 'string')
-  })
-  return values
-}
-
-const ALREADY_USED = 'There is already a scheme with this ID, or there was one. Find it, or choose another ID'
 
 /**
  * Pages to add a scheme: a form, a check page that shows the whole scheme, then the scheme is added. A scheme added

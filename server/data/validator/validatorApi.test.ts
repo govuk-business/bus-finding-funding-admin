@@ -62,6 +62,38 @@ describe('the funding validator', () => {
     expect(JSON.parse(sent[0]!.init.body as string)).toEqual({ address })
   })
 
+  it('asks for a page to be added to a draft', async () => {
+    const { fetchFn, sent } = validatorAnswering(202, check)
+
+    await validatorWith(fetchFn).askForCheck(address, 'test-change', checkId)
+
+    expect(JSON.parse(sent[0]!.init.body as string)).toEqual({ address, draftId: checkId })
+  })
+
+  it('saves the answers to a draft, with each blank that was meant', async () => {
+    const { sent } = validatorAnswering(204)
+    const fetchFn = jest.fn(async (url: string, init: RequestInit) => {
+      sent.push({ url, init })
+      return new Response(null, { status: 204 })
+    }) as unknown as typeof fetch
+
+    await validatorWith(fetchFn).saveAnswers(checkId, 3, { closesOn: null, amount: { min: 1, max: null } })
+
+    expect(sent[0]!.url).toBe(`https://validator.test/v1/drafts/${checkId}/answers`)
+    expect(sent[0]!.init.method).toBe('PUT')
+    expect(sent[0]!.init.body).toBe('{"version":3,"answers":{"closesOn":null,"amount":{"min":1,"max":null}}}')
+  })
+
+  it('says when a draft has changed, so that nothing was saved', async () => {
+    const problem = { title: 'Draft not changed', detail: 'The draft has changed since it was read' }
+    const error = await failure(
+      validatorWith(validatorAnswering(409, problem).fetchFn).saveAnswers(checkId, 3, { name: 'A name' }),
+    )
+
+    expect(error.kind).toBe('changed')
+    expect(error.message).not.toContain(checkId)
+  })
+
   it('reads the checks, a check and a draft', async () => {
     const { fetchFn, sent } = validatorAnswering(200, { checks: [check] })
     const validator = validatorWith(fetchFn)

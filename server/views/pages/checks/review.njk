@@ -1,0 +1,68 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set heading = "Review the draft: " + (draft.name if draft.name else "no name found") %}
+{% set pageTitle = ("Error: " if errorList | length else "") + heading %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "The draft", href: "/drafts/" + (draft.id | urlencode) }) }}
+{% endblock %}
+
+{% block content %}
+  {% if errorList | length %}
+    {{ govukErrorSummary({ titleText: "There is a problem", errorList: errorList }) }}
+  {% endif %}
+
+  {% if changed %}
+    {% set changedHtml %}
+      <p class="govuk-notification-banner__heading">This draft changed while you were working on it</p>
+      <p class="govuk-body">Someone else saved answers, or a page was added. What you changed is still in the form, but it has not been saved. Everything else is up to date. Check the form, then save again.</p>
+      {% if changed | length %}
+        <p class="govuk-body">These saved answers are not the same as yours. Saving puts yours in their place:</p>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for answer in changed %}<li class="app-break-anywhere">{{ answer.label }}: {{ lines(answer.lines) }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endset %}
+    {{ govukNotificationBanner({ html: changedHtml, role: "alert" }) }}
+  {% elif saved %}
+    {{ govukNotificationBanner({ type: "success", text: "Your answers are saved. You, or someone else, can carry on later." }) }}
+  {% endif %}
+
+  <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <p class="govuk-body">What the validator found is beside each question. A value that was clear is filled in already: check it against the page’s own words. Anything unclear is left for you to answer.</p>
+      <p class="govuk-body">Some blanks say something once a scheme is published, such as no deadline, or open to every sector. Tick the box for one of those only if it is right.</p>
+      {% if review.unclear | length %}
+        <h2 class="govuk-heading-s">Unclear, so look at these first</h2>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for question in review.unclear %}<li><a class="govuk-link" href="{{ question.href }}">{{ question.text }}</a></li>{% endfor %}
+        </ul>
+      {% endif %}
+      <p class="govuk-body">If the details are on another page, <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/pages/new">add a page to the draft</a>. Save your answers first.</p>
+    </div>
+  </div>
+
+  {% include "../../partials/likelyMatches.njk" %}
+
+  <form method="post" action="/drafts/{{ draft.id | urlencode }}/review" novalidate>
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    {# What each question was given, to tell what the person changed if the draft changes meanwhile #}
+    <input type="hidden" name="given" value="{{ given }}">
+
+    {% include "../../partials/schemeQuestions.njk" %}
+
+    <div class="govuk-button-group">
+      {{ govukButton({ text: "Save and continue", name: "next", value: "check", preventDoubleClick: true }) }}
+      {{ govukButton({ text: "Save for later", name: "next", value: "later", classes: "govuk-button--secondary", preventDoubleClick: true }) }}
+    </div>
+  </form>
+{% endblock %}

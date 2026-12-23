@@ -51,8 +51,17 @@ export interface DraftItem {
   values: FoundValue[]
   /** Why a value does not fit the funding data API, in words that can be shown */
   problems: string[]
+  /** What a person gave in its place, or null */
   correction: unknown
+  /** Whether a person has answered it. Answered with no correction, it was left blank on purpose */
+  answered: boolean
 }
+
+/**
+ * What a person has answered about a draft so far, under each data item's name. Null is a blank left on purpose, and in
+ * an amount, no limit at that end. A data item with no answer yet is left out
+ */
+export type Answers = Record<string, unknown>
 
 /** A part of a page for a person to read, such as "Who can apply" */
 export interface DraftPart {
@@ -67,6 +76,8 @@ export type DraftState = 'waiting-for-review' | 'approved' | 'rejected'
 /** A scheme read from one or more pages, in the funding data API's format, for a person to review */
 export interface Draft {
   id: string
+  /** Goes up with every change. Sent back with a person's answers, so that they are not saved over someone else's */
+  version: number
   state: DraftState
   pages: Array<{ checkId: string; address: string; fetchedAt: string }>
   builtAt: string

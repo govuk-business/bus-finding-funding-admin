@@ -1,7 +1,7 @@
 import { currentRequestId } from '../../utils/requestContext'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
-import type { Check, CheckList, Draft } from './types'
+import type { Answers, Check, CheckList, Draft } from './types'
 
 export interface ValidatorApiSettings {
   url: string
@@ -10,7 +10,7 @@ export interface ValidatorApiSettings {
 }
 
 interface Call {
-  method: 'GET' | 'POST'
+  method: 'GET' | 'POST' | 'PUT'
   path: string
   body?: unknown
   /** The staff reference of the person asking, for a new check */
@@ -30,8 +30,8 @@ export default class ValidatorApi implements Validator {
     this.baseUrl = settings.url.replace(/\/+$/, '')
   }
 
-  async askForCheck(address: string, requestedBy: string): Promise<Check> {
-    return (await this.call<Check>({ method: 'POST', path: '/v1/checks', body: { address }, requestedBy }))!
+  async askForCheck(address: string, requestedBy: string, draftId?: string): Promise<Check> {
+    return (await this.call<Check>({ method: 'POST', path: '/v1/checks', body: { address, draftId }, requestedBy }))!
   }
 
   async listChecks(): Promise<CheckList> {
@@ -44,6 +44,10 @@ export default class ValidatorApi implements Validator {
 
   async getDraft(id: string): Promise<Draft | undefined> {
     return this.call<Draft>({ method: 'GET', path: `/v1/drafts/${encodeURIComponent(id)}`, notFoundIsUndefined: true })
+  }
+
+  async saveAnswers(id: string, version: number, answers: Answers): Promise<void> {
+    await this.call({ method: 'PUT', path: `/v1/drafts/${encodeURIComponent(id)}/answers`, body: { version, answers } })
   }
 
   private headers(call: Call): Record<string, string> {
@@ -76,6 +80,9 @@ export default class ValidatorApi implements Validator {
         // The validator never redirects. Following one could send the token somewhere else
         redirect: 'error',
       })
+      if (res.status === 204) {
+        return undefined
+      }
       if (res.ok) {
         return await ValidatorApi.read<T>(res, what)
       }
@@ -83,6 +90,10 @@ export default class ValidatorApi implements Validator {
       if ((res.status === 404 || (res.status === 400 && call.method === 'GET')) && call.notFoundIsUndefined) {
         await res.body?.cancel()
         return undefined
+      }
+      if (res.status === 409 && call.method === 'PUT') {
+        await res.body?.cancel()
+        throw new ValidatorError('changed', `The funding validator returned 409: ${what}`)
       }
       throw await ValidatorApi.errorFor(res, what)
     } catch (error) {

@@ -1,0 +1,48 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set pageTitle = "Check the draft" %}
+{% set reviewAddress = "/drafts/" + (draft.id | urlencode) + "/review" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Review the draft", href: reviewAddress }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l app-break-anywhere">{{ id }}</span>
+      <h1 class="govuk-heading-l">Check the draft</h1>
+
+      {% if needed | length %}
+        <h2 class="govuk-heading-m">Still to be answered ({{ needed | length }})</h2>
+        <p class="govuk-body">Your answers so far are saved. The draft cannot be approved until these are answered.</p>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for question in needed %}<li><a class="govuk-link" href="{{ question.href }}">{{ question.text }}</a></li>{% endfor %}
+        </ul>
+      {% else %}
+        <p class="govuk-body">Everything that is needed has an answer, and your answers are saved.</p>
+      {% endif %}
+
+      {{ govukInsetText({ text: "Nothing here is published. A draft cannot be approved in the Funding admin yet." }) }}
+
+      {% include "../../partials/likelyMatches.njk" %}
+
+      <h2 class="govuk-heading-m">The scheme as it stands</h2>
+      {% set schemeRows = [
+        { key: { text: "ID" }, value: { text: id } },
+        { key: { text: "Type of funding" }, value: { text: type } }
+      ] %}
+      {% for row in rows %}
+        {% set schemeRows = (schemeRows.push({ key: { text: row.label }, value: { html: lines(row.lines), classes: "app-break-anywhere" } }), schemeRows) %}
+      {% endfor %}
+      {{ govukSummaryList({ rows: schemeRows }) }}
+
+      <p class="govuk-body"><a class="govuk-link" href="{{ reviewAddress }}">Change something</a></p>
+    </div>
+  </div>
+{% endblock %}

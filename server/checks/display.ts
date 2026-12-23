@@ -123,6 +123,15 @@ export interface ItemShown {
   label: string
   values: ValueShown[]
   problems: string[]
+  /** What a person has answered in its place, if they have */
+  answer?: string[]
+}
+
+/** What the validator found for one question on the review page */
+export interface FoundShown extends ItemShown {
+  unclear: boolean
+  /** Parts of the pages that may help to answer it */
+  parts: Array<{ heading: string; evidence: EvidenceShown }>
 }
 
 export interface MarkGroup {
@@ -140,6 +149,23 @@ function linesFor(name: string, value: unknown, lists: Lists): string[] {
   return shown(name, value, lists)
 }
 
+/**
+ * What a person has answered, as lines to show. The two ends of an amount are shown on their own, so that an end with no
+ * answer yet does not look like one with no limit
+ */
+export function answerShown(name: string, answer: unknown, lists: Lists): string[] {
+  if (name === 'amount' && answer !== null && typeof answer === 'object') {
+    const { min, max } = answer as { min?: number | null; max?: number | null }
+    const end = (which: string, value: number | null | undefined) => {
+      if (value === undefined) return `${which} amount: not answered yet`
+      return value === null ? `No ${which.toLowerCase()} amount` : `${which} amount: £${value.toLocaleString('en-GB')}`
+    }
+    return [end('Smallest', min), end('Largest', max)]
+  }
+  const lines = linesFor(name, answer, lists)
+  return lines.length ? lines : shown(name, null, lists)
+}
+
 function itemShown(name: string, item: DraftItem, lists: Lists): ItemShown {
   return {
     name,
@@ -153,7 +179,24 @@ function itemShown(name: string, item: DraftItem, lists: Lists): ItemShown {
       }
     }),
     problems: item.problems,
+    answer: item.answered ? answerShown(name, item.correction, lists) : undefined,
   }
+}
+
+/** What the validator found, for each question */
+export function foundShown(draft: Draft, lists: Lists): Record<string, FoundShown> {
+  return Object.fromEntries(
+    Object.entries(draft.items).map(([name, item]) => [
+      name,
+      {
+        ...itemShown(name, item, lists),
+        unclear: item.mark === 'unclear',
+        parts: draft.parts
+          .filter(part => part.mayAnswer.includes(name))
+          .map(part => ({ heading: part.heading, evidence: evidenceShown(part.evidence) })),
+      },
+    ]),
+  )
 }
 
 export interface DraftShown {
@@ -161,6 +204,10 @@ export interface DraftShown {
   /** The name found, if one was found, for the heading */
   name?: string
   state: string
+  /** Whether it is still waiting for review */
+  waiting: boolean
+  /** Whether a person has answered any of it */
+  answered: boolean
   builtAt: string
   suggestedId?: string
   pages: Array<{ address: string; link?: string; fetchedAt: string; checkId: string }>
@@ -180,11 +227,15 @@ export interface DraftShown {
 export function draftShown(draft: Draft, lists: Lists): DraftShown {
   const place = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length)
   const names = Object.keys(draft.items).sort((a, b) => place(a) - place(b) || a.localeCompare(b))
-  const name = draft.items.name?.values.find(found => typeof found.value === 'string')?.value as string | undefined
+  const read = draft.items.name?.values.find(found => typeof found.value === 'string')?.value as string | undefined
+  const given = draft.items.name?.correction
+  const name = typeof given === 'string' ? given : read
   return {
     id: draft.id,
     name,
     state: DRAFT_STATES[draft.state] ?? draft.state,
+    waiting: draft.state === 'waiting-for-review',
+    answered: Object.values(draft.items).some(item => item.answered),
     builtAt: dateTimeShown(draft.builtAt),
     suggestedId: draft.suggestedId ?? undefined,
     pages: draft.pages.map(page => ({

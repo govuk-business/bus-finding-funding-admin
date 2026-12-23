@@ -14,7 +14,7 @@ The Funding admin is the website where staff look after those schemes. With it, 
 - add a scheme, change one, or close one
 - see the history of a scheme: each version, when it changed, and what changed
 - upload the funding workbook, see what loading it would change, and load it
-- ask the funding validator to check a page about a funding scheme, and read the draft it prepares, where the website has been told where the validator is
+- ask the funding validator to check a page about a funding scheme, and review the draft it prepares, where the website has been told where the validator is
 
 Uploading the workbook is a temporary way in, while the team keeps the schemes in a spreadsheet. Later, new and changed schemes will come from the funding validator and the funding searcher, for a person to approve here. See [The workbook is a temporary way in](#the-workbook-is-a-temporary-way-in).
 
@@ -37,7 +37,7 @@ flowchart LR
     findFunding --> ffRedis[("Redis<br/>visitors' answers")]
     admin --> adminRedis[("Redis<br/>staff sessions and<br/>checked workbooks")]
     admin -- "sign-in codes" --> notify["GOV.UK Notify"]
-    admin -. "asks for checks,<br/>reads drafts" .-> validator["Funding validator<br/>Java, not deployed yet"]
+    admin -. "asks for checks, reads drafts,<br/>saves answers to them" .-> validator["Funding validator<br/>Java, not deployed yet"]
 ```
 
 | Part | What it does | Repository | On Heroku |
@@ -124,7 +124,7 @@ sequenceDiagram
 - The page says the same thing, as quickly, whether or not the address is on the list, so it cannot be used to find out who is.
 - The code works once, for 10 minutes, and only in the browser that asked for it. Only a fingerprint of it is kept.
 - The session in Redis holds the person's reference from the list and a fingerprint of their address, never the address. On every page, the website looks the reference up in the list and checks the fingerprint. Taking a person off the list ends their access at once, even though their session is still in Redis.
-- There are two levels. **View** can find schemes and see them, and see checks of funding pages and their drafts. **Change** can also add, change and close schemes, load a workbook, see the history and ask for a page to be checked. Every route says which level it needs, and a test fails if one does not.
+- There are two levels. **View** can find schemes and see them, and see checks of funding pages and their drafts. **Change** can also add, change and close schemes, load a workbook, see the history, ask for a page to be checked and review a draft. Every route says which level it needs, and a test fails if one does not.
 - All of this is in `server/signIn`, so that a sign-in service can replace it on AWS without the pages changing.
 
 ## The scheme data
@@ -296,7 +296,7 @@ Uploading a spreadsheet is how schemes get into the service today, because that 
 
 The [funding pipeline design](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6126501906) has two more parts:
 
-- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It is built but not deployed yet. Where the website has been told where it is, staff can already ask it for checks and read its drafts here. Approving a draft is still to come
+- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It is built but not deployed yet. Where the website has been told where it is, staff can already ask it for checks and review its drafts here. The answers they give are kept by the validator, with the draft. Approving a draft is still to come
 - the **funding searcher** ([FF-229](https://gov-uk.atlassian.net/browse/FF-229)) reads the lists and directories we know of, and looks for schemes we have not seen. It is still to be built
 
 They will not change the published schemes themselves. They put what they find in a review list, with the evidence for each value. The Funding admin will show that list, a person will approve or correct each item, and the Funding admin will send what they approve to the API, in their name. So there is still one way to change the published list, and a named person approves every change.
@@ -354,6 +354,8 @@ On the GOV.UK Business platform on AWS, the same image will run on Kubernetes, w
 | Calling the API | `server/data/fundingData/fundingDataApi.ts` |
 | Calling the funding validator | `server/data/validator/validatorApi.ts` |
 | How checks and drafts are shown | `server/checks/display.ts` |
+| What a person must answer about a draft, and what is kept | `server/checks/review.ts` |
+| The questions about a scheme, on the add, change and review pages | `server/views/partials/schemeQuestions.njk` |
 | The pages | `server/routes`, and `server/views/pages` |
 | How a scheme is shown and edited | `server/schemes` |
 | Reading and checking a workbook | `server/workbook` |

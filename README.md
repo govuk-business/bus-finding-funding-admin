@@ -240,15 +240,27 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 | `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read |
-| `/drafts/:id` | View | The draft, read only. First, schemes that may be the same: on the published list and among the other drafts waiting for review, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+| `/drafts/:id` | View | The draft, with any answers a person has given so far. First, schemes that may be the same: on the published list and among the other drafts waiting for review, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+| `/drafts/:id/review` | Change | [Reviews a draft](#reviewing-a-draft) that is waiting for review: each question about the scheme, with what the validator found beside it |
+| `/drafts/:id/review/check` | Change | The scheme as it stands, and what is still to be answered |
+| `/drafts/:id/pages/new` | Change | Asks for another page about the same scheme to be added to the draft |
 
 - The pages do not update by themselves. A check usually takes a minute or two: refresh the page to see how it is getting on.
 - Text from an outside page is shown as plain text, never as part of the page. A link is made only to a secure web address.
 - The validator limits how many checks one person can ask for in an hour. The page says how long to wait.
 - If the validator cannot be reached, these pages say to try again later. Nothing else is affected.
-- Correcting a draft, approving it and rejecting it are still to come, in [FF-256](https://gov-uk.atlassian.net/browse/FF-256).
+- Approving a draft and rejecting it are still to come, in [FF-257](https://gov-uk.atlassian.net/browse/FF-257).
 
-Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take the address: `detail` says why), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
+Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take the address: `detail` says why), `changed` (the draft has changed or been decided, so the answers were not saved), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
+
+### Reviewing a draft
+
+- The review page has the same questions as the page that adds a scheme, with what the validator found beside each. The questions are in `server/views/partials/schemeQuestions.njk`, so a new question is on all three pages at once. The rules are in `server/checks/review.ts`.
+- A value that was read clearly is filled in. It stays as it was read, and follows the pages if they are read again, unless the person changes it. The same goes for the suggested ID, and for today as the date the details were checked. Anything unclear is not filled in.
+- In a published scheme, some blanks say something: no closing date is no deadline, and no sectors is open to every sector. They are never assumed. For the sectors, purposes, business stages, types of organisation, areas, closing date and each end of the amount, the person gives a value or ticks what the blank means. They do the same for anything unclear. Any other blank is taken as not known.
+- "Save for later" and "Save and continue" both keep the answers with the draft, in the validator. The check page then lists what is still to be answered, and shows the scheme as it stands.
+- If the draft has changed since the page was opened, nothing is saved. The page says so and keeps the questions the person changed. The others are shown as the draft has them now, so a new page or someone else's answers are not undone. It lists any saved answer that differs from the person's own.
+- The validator reads the pages again when one is added, and keeps the answers. Save before adding a page, because what is only on the form is lost.
 
 To see these pages on a laptop, run the funding validator too, as its [Getting started](https://github.com/govuk-business/bus-finding-funding-validator/blob/main/docs/getting-started.md) shows, and start the website with its address and a token from its own script, run in the validator's folder:
 

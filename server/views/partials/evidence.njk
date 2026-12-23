@@ -1,0 +1,7 @@
+{# Where a value or a part came from. The words are from an outside page, so they are only ever shown as text #}
+{% macro evidence(item, small = false) %}
+  {% if item.text %}<p class="{{ "govuk-body-s" if small else "govuk-body" }} govuk-!-margin-bottom-1 app-break-anywhere">“{{ item.text }}”</p>{% endif %}
+  <p class="govuk-body-s govuk-!-margin-bottom-3 app-break-anywhere">From
+    {% if item.link %}<a class="govuk-link" href="{{ item.link }}" rel="noreferrer noopener">{{ item.address }}</a>{% else %}{{ item.address }}{% endif %},
+    fetched {{ item.fetchedAt }}</p>
+{% endmacro %}

@@ -56,6 +56,32 @@ describe('the form for a scheme', () => {
     expect(fromForm({ ...given, sourceType: '' }, loan, given, lists).scheme?.sourceType).toBeNull()
   })
 
+  it('puts several problems into one message', () => {
+    const { errors } = changed({ localAuthorities: 'Bolsovr\nAa?.b\nCc3\nDd4' })
+    expect(errors[0].text).toBe(
+      'Bolsovr is not on the list. Did you mean Bolsover? ' +
+        'Aa?.b is not on the list. Check the spelling, or use its code. ' +
+        'Cc3 is not on the list. Check the spelling, or use its code. There is 1 more problem like this',
+    )
+  })
+
+  it('takes a region or country typed among the local authorities as ticked, once', () => {
+    const { scheme } = changed({
+      countries: [],
+      regions: ['North West'],
+      localAuthorities: 'E12000005\nNorth West, Wales',
+    })
+    expect(scheme?.areas).toEqual({ countries: ['Wales'], regions: ['North West', 'West Midlands'] })
+  })
+
+  it('says what is wrong with the first three areas it cannot use, and how many more there are', () => {
+    const { errors } = changed({ localAuthorities: 'Aa1\nBb2\nCc3\nDd4\nEe5' })
+    expect(errors).toHaveLength(1)
+    expect(errors[0].text).toContain('Cc3 is not on the list')
+    expect(errors[0].text).not.toContain('Dd4')
+    expect(errors[0].text).toContain('There are 2 more problems like this')
+  })
+
   it('takes local authorities by name or code, in any case, and a county as its districts', () => {
     const { scheme } = changed({ regions: 'North West', localAuthorities: 'derbyshire\nE07000032' })
     expect(scheme?.areas).toEqual({
@@ -140,6 +166,11 @@ describe('the API’s problems on the form', () => {
 })
 
 describe('the form that adds a scheme', () => {
+  it('takes a region typed among the local authorities', () => {
+    const { scheme } = newSchemeFrom({ ...needed, localAuthorities: 'West Midlands' }, lists)
+    expect(scheme?.areas).toEqual({ regions: ['West Midlands'] })
+  })
+
   const needed = {
     id: 'a_new_loan',
     type: 'loan',

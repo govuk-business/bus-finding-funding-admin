@@ -359,5 +359,6 @@ On the GOV.UK Business platform on AWS, the same image will run on Kubernetes, w
 | The questions about a scheme, on the add, change and review pages | `server/views/partials/schemeQuestions.njk` |
 | The pages | `server/routes`, and `server/views/pages` |
 | How a scheme is shown and edited | `server/schemes` |
+| How the areas a person types are matched to the API's list | `server/schemes/areas.ts` |
 | Reading and checking a workbook | `server/workbook` |
 | Redis | `server/data/redisClient.ts` and `server/workbook/pendingUploads.ts` |

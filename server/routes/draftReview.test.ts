@@ -811,7 +811,7 @@ describe('adding a page to a draft', () => {
   it('asks the validator for it, for that draft', async () => {
     const { agent, validator } = await signedInWith(aDraft())
     const { text } = await agent.get(`${pages}/new`).expect(200)
-    expect(text).toContain('Add a page to the draft')
+    expect(text).toContain('Add another page to the draft')
 
     const res = await agent
       .post(pages)
@@ -841,8 +841,8 @@ describe('adding a page to a draft', () => {
 
     expect(refused.status).toBe(400)
     expect(refused.text).toContain('The draft has as many pages as it can have')
-    expect(refused.text).toContain('Add a page to the draft')
+    expect(refused.text).toContain('Add another page to the draft')
     expect(wrong.status).toBe(400)
-    expect(wrong.text).toContain('Add a page to the draft')
+    expect(wrong.text).toContain('Add another page to the draft')
   })
 })

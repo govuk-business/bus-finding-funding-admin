@@ -53,6 +53,7 @@
       {% if draft.waiting and user.level == "change" %}
         <div class="govuk-button-group">
           {{ govukButton({ text: "Carry on with the review" if draft.answered else "Review this draft", href: "/drafts/" + (draft.id | urlencode) + "/review" }) }}
+          {% if not draft.fullAt %}{{ govukButton({ text: "Add another page", href: "/drafts/" + (draft.id | urlencode) + "/pages/new", classes: "govuk-button--secondary" }) }}{% endif %}
           <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/reject">Reject this draft</a>
         </div>
       {% endif %}
@@ -66,9 +67,6 @@
       {% endif %}
       {{ govukSummaryList({ rows: aboutRows }) }}
 
-      {% include "../../partials/rejectedBefore.njk" %}
-      {% include "../../partials/likelyMatches.njk" %}
-
       <h2 class="govuk-heading-m">Pages it was read from</h2>
       <ul class="govuk-list govuk-list--bullet">
         {% for page in draft.pages %}
@@ -78,6 +76,12 @@
           </li>
         {% endfor %}
       </ul>
+      {% if draft.waiting and user.level == "change" %}
+        <p class="govuk-body">{% if draft.fullAt %}No more pages can be added: a draft can have at most {{ draft.fullAt }}.{% else %}If more details of this scheme are on another page, <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/pages/new">add that page to the draft</a>.{% endif %} A page about a different scheme needs <a class="govuk-link" href="/checks/new">a check of its own</a>.</p>
+      {% endif %}
+
+      {% include "../../partials/rejectedBefore.njk" %}
+      {% include "../../partials/likelyMatches.njk" %}
 
       {% for group in draft.groups %}
         <h2 class="govuk-heading-m">{{ group.heading }} ({{ group.items | length }})</h2>

@@ -4,8 +4,8 @@ import LoggableError from '../../utils/loggableError'
  * What went wrong:
  * - unavailable: the validator could not be reached, did not answer in time, or failed. Try again later
  * - refused: the validator did not accept the website's token. A setting is wrong
- * - not-allowed: the validator would not check the address, for the reason in `detail`, such as it not being a secure
- *   web address
+ * - not-allowed: the validator would not take what was sent, for the reason in `detail`, such as an address that is not a
+ *   secure web address, or a scheme ID that another draft has
  * - changed: the draft has changed since the person read it, or has been decided, so nothing was saved
  * - too-many: the person has asked for too many checks in the last hour. `retryAfterSeconds` says how long to wait
  * - unexpected: the validator answered in a way the website does not expect. A mistake in the website

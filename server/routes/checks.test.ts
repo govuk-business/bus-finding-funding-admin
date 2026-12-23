@@ -423,7 +423,7 @@ describe('a draft', () => {
     it('says when none were found', async () => {
       const text = await pageWith({ published: [], waitingForReview: [] })
 
-      expect(text).toContain('None found on the published list or among the drafts waiting for review.')
+      expect(text).toContain('None found on the published list or among the drafts not published yet.')
       expect(text).not.toContain('could not be read')
     })
 
@@ -442,7 +442,7 @@ describe('a draft', () => {
       const text = await pageWith({ published: null, waitingForReview: [] })
 
       expect(text).toContain('The published list could not be read, so it was not looked at.')
-      expect(text).toContain('None found among the drafts waiting for review.')
+      expect(text).toContain('None found among the drafts not published yet.')
     })
 
     it('shows other drafts, escaped, when the published list could not be read', async () => {
@@ -477,7 +477,7 @@ describe('a draft', () => {
 
       expect(text).toContain('Same provider and a similar name')
       expect(text).toContain('Example Council')
-      expect(text).not.toContain('Drafts waiting for review<')
+      expect(text).not.toContain('Drafts not published yet<')
     })
 
     it('is still shown by a validator from before matches were added', async () => {

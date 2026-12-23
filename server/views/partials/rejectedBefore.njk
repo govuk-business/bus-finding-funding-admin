@@ -1,0 +1,16 @@
+{# Earlier drafts from the same pages that were rejected, if there are any. It uses the page's `draft` #}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "./lines.njk" import lines %}
+
+{% if draft.rejectedBefore | length %}
+  {% set rejectedHtml %}
+    <h2 class="govuk-heading-m">Rejected before</h2>
+    {% for rejected in draft.rejectedBefore %}
+      <p class="govuk-body app-break-anywhere">
+        <a class="govuk-link" href="/drafts/{{ rejected.draftId | urlencode }}">An earlier draft</a> from {{ rejected.address }} was rejected by {{ rejected.by }} on {{ rejected.at }}:<br>
+        {{ lines(rejected.reason) }}
+      </p>
+    {% endfor %}
+  {% endset %}
+  {{ govukInsetText({ html: rejectedHtml }) }}
+{% endif %}

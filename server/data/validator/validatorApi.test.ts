@@ -94,6 +94,41 @@ describe('the funding validator', () => {
     expect(error.message).not.toContain(checkId)
   })
 
+  it('records what a person decided about a draft, with their reference, and what came of it', async () => {
+    const sent: Sent[] = []
+    const fetchFn = jest.fn(async (url: string, init: RequestInit) => {
+      sent.push({ url, init })
+      return url.endsWith('/approve') ? Response.json({ version: 5 }) : new Response(null, { status: 204 })
+    }) as unknown as typeof fetch
+    const validator = validatorWith(fetchFn)
+
+    expect(await validator.approveDraft(checkId, 4, 'growth-grant', 'team-1')).toBe(5)
+    await validator.draftPublished(checkId, 5)
+    await validator.draftNotPublished(checkId, 5)
+    await validator.rejectDraft(checkId, 5, 'Not a scheme', 'team-2')
+
+    const of = (init: RequestInit) => (init.headers as Record<string, string>)['X-Requested-By']
+    expect(sent.map(({ url, init }) => [init.method, url.split(checkId)[1], init.body, of(init)])).toEqual([
+      ['POST', '/approve', '{"version":4,"schemeId":"growth-grant"}', 'team-1'],
+      ['POST', '/published', '{"version":5}', undefined],
+      ['POST', '/not-published', '{"version":5}', undefined],
+      ['POST', '/reject', '{"version":5,"reason":"Not a scheme"}', 'team-2'],
+    ])
+  })
+
+  it('says when a draft cannot be decided, because it has changed or the ID is not taken', async () => {
+    const changed = await failure(
+      validatorWith(validatorAnswering(409, { detail: 'Changed' }).fetchFn).approveDraft(checkId, 4, 'a', 'team-1'),
+    )
+    const used = await failure(
+      validatorWith(validatorAnswering(400, { detail: 'Another draft' }).fetchFn).approveDraft(checkId, 4, 'a', 't'),
+    )
+
+    expect(changed.kind).toBe('changed')
+    expect(changed.message).not.toContain(checkId)
+    expect(used).toMatchObject({ kind: 'not-allowed', detail: 'Another draft' })
+  })
+
   it('reads the checks, a check and a draft', async () => {
     const { fetchFn, sent } = validatorAnswering(200, { checks: [check] })
     const validator = validatorWith(fetchFn)

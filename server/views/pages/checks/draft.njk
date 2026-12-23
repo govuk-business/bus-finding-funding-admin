@@ -3,6 +3,7 @@
 {% from "govuk/components/back-link/macro.njk" import govukBackLink %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "../../partials/evidence.njk" import evidence %}
 {% from "../../partials/lines.njk" import lines %}
@@ -20,23 +21,52 @@
       <span class="govuk-caption-l">{{ draft.state }}</span>
       <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
 
-      {% if draft.answered %}
+      {% if draft.beingPublished %}
+        {% set publishingHtml %}
+          <p class="govuk-notification-banner__heading">This draft is approved, but not yet known to be published</p>
+          <p class="govuk-body">{{ draft.decision.by }} approved it on {{ draft.decision.at }}, with the ID {{ draft.decision.schemeId }}. It may still be going through: refresh the page in a minute. If it still says this, finish publishing it. The scheme cannot be published twice.</p>
+          {% if user.level == "change" %}
+            <form method="post" action="/drafts/{{ draft.id | urlencode }}/publish" novalidate>
+              <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+              {{ govukButton({ text: "Finish publishing", preventDoubleClick: true }) }}
+            </form>
+          {% endif %}
+        {% endset %}
+        {{ govukNotificationBanner({ html: publishingHtml }) }}
+      {% elif draft.decision and draft.decision.schemeId %}
+        {% set approvedHtml %}
+          Approved by {{ draft.decision.by }} on {{ draft.decision.at }}, and published as <a class="govuk-link" href="/schemes/{{ draft.decision.schemeId | urlencode }}">{{ draft.decision.schemeId }}</a>. This is the draft as it was approved. The scheme may have changed since.
+        {% endset %}
+        {{ govukInsetText({ html: approvedHtml, classes: "app-break-anywhere" }) }}
+      {% elif draft.decision %}
+        {% set rejectedHtml %}
+          Rejected by {{ draft.decision.by }} on {{ draft.decision.at }}:<br>
+          {{ lines(draft.decision.reason) }}
+        {% endset %}
+        {{ govukInsetText({ html: rejectedHtml, classes: "app-break-anywhere" }) }}
+      {% elif draft.answered %}
         {{ govukInsetText({ text: "This is what the funding validator read, with the answers a person has given so far. Nothing here is published." }) }}
       {% else %}
         {{ govukInsetText({ text: "This is what the funding validator read. It has not been checked by a person, and nothing here is published." }) }}
       {% endif %}
 
       {% if draft.waiting and user.level == "change" %}
-        {{ govukButton({ text: "Carry on with the review" if draft.answered else "Review this draft", href: "/drafts/" + (draft.id | urlencode) + "/review" }) }}
+        <div class="govuk-button-group">
+          {{ govukButton({ text: "Carry on with the review" if draft.answered else "Review this draft", href: "/drafts/" + (draft.id | urlencode) + "/review" }) }}
+          <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/reject">Reject this draft</a>
+        </div>
       {% endif %}
 
       {% set aboutRows = [
         { key: { text: "Built" }, value: { text: draft.builtAt } },
-        { key: { text: "Suggested ID" }, value: { text: draft.suggestedId if draft.suggestedId else "None" } },
-        { key: { text: "Still needed before it can be published" }, value: { text: draft.missing | join(", ") if draft.missing | length else "Nothing" } }
+        { key: { text: "Suggested ID" }, value: { text: draft.suggestedId if draft.suggestedId else "None" } }
       ] %}
+      {% if draft.waiting %}
+        {% set aboutRows = (aboutRows.push({ key: { text: "Still needed before it can be published" }, value: { text: draft.missing | join(", ") if draft.missing | length else "Nothing" } }), aboutRows) %}
+      {% endif %}
       {{ govukSummaryList({ rows: aboutRows }) }}
 
+      {% include "../../partials/rejectedBefore.njk" %}
       {% include "../../partials/likelyMatches.njk" %}
 
       <h2 class="govuk-heading-m">Pages it was read from</h2>

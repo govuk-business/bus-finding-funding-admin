@@ -32,7 +32,7 @@
     {% endif %}
     {% if matches.waitingForReview | length %}
       <table class="govuk-table">
-        <caption class="govuk-table__caption govuk-table__caption--s">Drafts waiting for review</caption>
+        <caption class="govuk-table__caption govuk-table__caption--s">Drafts not published yet</caption>
         <thead class="govuk-table__head">
           <tr class="govuk-table__row">
             <th scope="col" class="govuk-table__header">Draft</th>
@@ -52,8 +52,8 @@
       </table>
     {% endif %}
   {% elif matches.publishedRead %}
-    <p class="govuk-body">None found on the published list or among the drafts waiting for review.</p>
+    <p class="govuk-body">None found on the published list or among the drafts not published yet.</p>
   {% else %}
-    <p class="govuk-body">None found among the drafts waiting for review.</p>
+    <p class="govuk-body">None found among the drafts not published yet.</p>
   {% endif %}
 {% endif %}

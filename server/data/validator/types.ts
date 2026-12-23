@@ -71,7 +71,28 @@ export interface DraftPart {
   evidence: Evidence
 }
 
-export type DraftState = 'waiting-for-review' | 'approved' | 'rejected'
+/** `being-published` is approved, and the funding data API is not yet known to have the scheme */
+export type DraftState = 'waiting-for-review' | 'being-published' | 'approved' | 'rejected'
+
+/** What a person decided about a draft */
+export interface Decision {
+  /** The person's staff reference */
+  decidedBy: string
+  decidedAt: string
+  /** The scheme's ID in the funding data API. Only if the draft was approved */
+  schemeId?: string | null
+  /** Why it was rejected. Only if it was */
+  reason?: string | null
+}
+
+/** An earlier draft from one of the same pages, which was rejected */
+export interface RejectedBefore {
+  draftId: string
+  address: string
+  rejectedBy: string
+  rejectedAt: string
+  reason: string
+}
 
 /** A scheme read from one or more pages, in the funding data API's format, for a person to review */
 export interface Draft {
@@ -87,8 +108,12 @@ export interface Draft {
   suggestedId: string | null
   /** The data items a scheme must have before it can be published, and that have no value yet */
   missing: string[]
-  /** Null once the draft has been approved or rejected. Left out by a validator from before they were added */
+  /** Null once a person has decided. Left out by a validator from before they were added */
   likelyMatches?: LikelyMatches | null
+  /** The latest first. Null once a person has decided */
+  rejectedBefore?: RejectedBefore[] | null
+  /** Null while the draft is waiting for review */
+  decision?: Decision | null
 }
 
 /** Why another scheme may be the same as a draft's, strongest first */
@@ -98,7 +123,7 @@ export type MatchReason = 'same-address' | 'same-provider-and-similar-name' | 's
 export interface LikelyMatches {
   /** On the funding data API's published list, or null if the validator could not read it */
   published: Array<{ id: string; name: string; provider: string; reason: MatchReason }> | null
-  /** Other drafts waiting for review */
+  /** Other drafts that are waiting for review or being published */
   waitingForReview: Array<{
     draftId: string
     name: string | null

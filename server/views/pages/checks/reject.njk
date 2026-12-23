@@ -1,0 +1,46 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+
+{% set heading = "Reject the draft: " + (draft.name if draft.name else "no name found") %}
+{% set pageTitle = ("Error: " if errors | length else "") + heading %}
+{% set draftAddress = "/drafts/" + (draft.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "The draft", href: draftAddress }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
+      {% endif %}
+      {% if changed %}
+        {{ govukNotificationBanner({ text: "This draft changed while you were working on it, so it has not been rejected. Look at the draft again before you decide.", role: "alert" }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+      <p class="govuk-body">Nothing is published. A rejected draft cannot be changed or approved later. To look at the page again, ask for another check of it.</p>
+
+      <form method="post" action="{{ draftAddress }}/reject" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        {{ govukTextarea({
+          id: "reason",
+          name: "reason",
+          value: reason,
+          label: { text: "Why are you rejecting it?", classes: "govuk-label--m" },
+          hint: { text: "Your reason is shown with any later draft from the same page. Use " + longestReason + " characters or fewer, and do not include personal information." },
+          errorMessage: { text: errors[0].text } if errors | length
+        }) }}
+        {{ govukButton({ text: "Reject the draft", classes: "govuk-button--warning", preventDoubleClick: true }) }}
+      </form>
+      <p class="govuk-body"><a class="govuk-link" href="{{ draftAddress }}">Cancel</a></p>
+    </div>
+  </div>
+{% endblock %}

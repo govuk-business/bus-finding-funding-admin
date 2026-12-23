@@ -13,7 +13,7 @@ interface Call {
   method: 'GET' | 'POST' | 'PUT'
   path: string
   body?: unknown
-  /** The staff reference of the person asking, for a new check */
+  /** The staff reference of the person asking for a check, or deciding about a draft */
   requestedBy?: string
   /** A 404 means there is none, and the answer is undefined */
   notFoundIsUndefined?: boolean
@@ -48,6 +48,27 @@ export default class ValidatorApi implements Validator {
 
   async saveAnswers(id: string, version: number, answers: Answers): Promise<void> {
     await this.call({ method: 'PUT', path: `/v1/drafts/${encodeURIComponent(id)}/answers`, body: { version, answers } })
+  }
+
+  async approveDraft(id: string, version: number, schemeId: string, decidedBy: string): Promise<number> {
+    const approved = await this.decide<{ version: number }>(id, 'approve', { version, schemeId }, decidedBy)
+    return approved!.version
+  }
+
+  async draftPublished(id: string, version: number): Promise<void> {
+    await this.decide(id, 'published', { version })
+  }
+
+  async draftNotPublished(id: string, version: number): Promise<void> {
+    await this.decide(id, 'not-published', { version })
+  }
+
+  async rejectDraft(id: string, version: number, reason: string, decidedBy: string): Promise<void> {
+    await this.decide(id, 'reject', { version, reason }, decidedBy)
+  }
+
+  private async decide<T>(id: string, decision: string, body: unknown, requestedBy?: string): Promise<T | undefined> {
+    return this.call<T>({ method: 'POST', path: `/v1/drafts/${encodeURIComponent(id)}/${decision}`, body, requestedBy })
   }
 
   private headers(call: Call): Record<string, string> {
@@ -91,7 +112,8 @@ export default class ValidatorApi implements Validator {
         await res.body?.cancel()
         return undefined
       }
-      if (res.status === 409 && call.method === 'PUT') {
+      // For a check, a 409 says why the page cannot be added
+      if (res.status === 409 && call.path.startsWith('/v1/drafts/')) {
         await res.body?.cancel()
         throw new ValidatorError('changed', `The funding validator returned 409: ${what}`)
       }

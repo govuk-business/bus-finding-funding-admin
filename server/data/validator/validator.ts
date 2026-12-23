@@ -21,7 +21,27 @@ export interface Validator {
   getDraft(id: string): Promise<Draft | undefined>
   /**
    * Keeps everything a person has answered about a draft so far, in place of any earlier answers. Fails with `changed` if
-   * the draft is no longer at this version, or has been approved or rejected
+   * the draft is no longer at this version, or is not waiting for review
    */
   saveAnswers(id: string, version: number, answers: Answers): Promise<void>
+  /**
+   * Records that the person with this staff reference has approved a draft, to be published with this scheme ID. It comes
+   * before the scheme is sent to the funding data API, and nothing about the draft can change after it. Fails with
+   * `changed` as saveAnswers does, and with `not-allowed` if another draft has the ID. Gives the draft's new version, which
+   * says which approval it is
+   */
+  approveDraft(id: string, version: number, schemeId: string, decidedBy: string): Promise<number>
+  /**
+   * Records that the funding data API has the scheme. Saying so again changes nothing. `version` is the draft's since it
+   * was approved
+   */
+  draftPublished(id: string, version: number): Promise<void>
+  /**
+   * Records that the funding data API refused the scheme, so that the draft is waiting for review again. Only for when it
+   * is known not to have it. `version` is the draft's since it was approved. Fails with `changed` if the draft is not being
+   * published, or has been approved again since
+   */
+  draftNotPublished(id: string, version: number): Promise<void>
+  /** Records that the person with this staff reference has rejected a draft, and why. Fails as saveAnswers does */
+  rejectDraft(id: string, version: number, reason: string, decidedBy: string): Promise<void>
 }

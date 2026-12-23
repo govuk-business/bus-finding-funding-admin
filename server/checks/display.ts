@@ -44,6 +44,7 @@ const MATCH_REASONS: Record<string, string> = {
 
 const DRAFT_STATES: Record<string, string> = {
   'waiting-for-review': 'Waiting for review',
+  'being-published': 'Approved, and being published',
   approved: 'Approved',
   rejected: 'Rejected',
 }
@@ -206,6 +207,12 @@ export interface DraftShown {
   state: string
   /** Whether it is still waiting for review */
   waiting: boolean
+  /** Whether it is approved, but not yet known to be published */
+  beingPublished: boolean
+  /** What a person decided, if they have */
+  decision?: { by: string; at: string; schemeId?: string; reason?: string[] }
+  /** Earlier drafts from the same pages that were rejected, the latest first */
+  rejectedBefore: Array<{ draftId: string; address: string; by: string; at: string; reason: string[] }>
   /** Whether a person has answered any of it */
   answered: boolean
   builtAt: string
@@ -214,7 +221,7 @@ export interface DraftShown {
   missing: string[]
   groups: MarkGroup[]
   parts: Array<{ heading: string; mayAnswer: string[]; evidence: EvidenceShown }>
-  /** Undefined once the draft has been approved or rejected */
+  /** Undefined once a person has decided */
   likelyMatches?: {
     /** Whether the validator could read the published list. If not, published is empty */
     publishedRead: boolean
@@ -223,18 +230,38 @@ export interface DraftShown {
   }
 }
 
+/** The name of a draft's scheme, as a person gave it or as it was found */
+export function draftName(draft: Draft): string | undefined {
+  const read = draft.items.name?.values.find(found => typeof found.value === 'string')?.value as string | undefined
+  const given = draft.items.name?.correction
+  return typeof given === 'string' ? given : read
+}
+
 /** The draft for a page that only shows it. Its data items are grouped by mark, in the order scheme pages use */
 export function draftShown(draft: Draft, lists: Lists): DraftShown {
   const place = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length)
   const names = Object.keys(draft.items).sort((a, b) => place(a) - place(b) || a.localeCompare(b))
-  const read = draft.items.name?.values.find(found => typeof found.value === 'string')?.value as string | undefined
-  const given = draft.items.name?.correction
-  const name = typeof given === 'string' ? given : read
   return {
     id: draft.id,
-    name,
+    name: draftName(draft),
     state: DRAFT_STATES[draft.state] ?? draft.state,
     waiting: draft.state === 'waiting-for-review',
+    beingPublished: draft.state === 'being-published',
+    decision: draft.decision
+      ? {
+          by: draft.decision.decidedBy,
+          at: dateTimeShown(draft.decision.decidedAt),
+          schemeId: draft.decision.schemeId ?? undefined,
+          reason: draft.decision.reason?.split('\n'),
+        }
+      : undefined,
+    rejectedBefore: (draft.rejectedBefore ?? []).map(rejected => ({
+      draftId: rejected.draftId,
+      address: rejected.address,
+      by: rejected.rejectedBy,
+      at: dateTimeShown(rejected.rejectedAt),
+      reason: rejected.reason.split('\n'),
+    })),
     answered: Object.values(draft.items).some(item => item.answered),
     builtAt: dateTimeShown(draft.builtAt),
     suggestedId: draft.suggestedId ?? undefined,

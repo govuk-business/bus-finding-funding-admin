@@ -61,19 +61,20 @@ const isEmpty = (value: unknown) =>
 const readValue = (item: DraftItem | undefined): unknown =>
   item?.mark === 'clear' ? (item.values[0]?.value ?? null) : null
 
-/** Today in the UK, as the API writes a date */
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
+/** The day in the UK, as the API writes a date */
+const dayInUk = (time: Date) => time.toLocaleDateString('en-CA', { timeZone: 'Europe/London' })
 
 /**
  * What the form is given for a data item before anyone answers: what was read clearly, or else the suggested ID, or
- * today as the date the details were checked, because the person is checking them now. None of it is kept as an answer
- * unless the person changes it, so it follows the pages, and the day
+ * today as the date the details were checked, because the person is checking them now. Once the draft is approved, it is the
+ * day it was approved, however long it takes to publish. None of it is kept as an answer unless the person changes it, so it follows the pages, and the day
  */
 function givenValue(draft: Draft, name: string): unknown {
   const read = readValue(draft.items[name])
   if (!isEmpty(read)) return read
   if (name === 'id') return draft.suggestedId ?? null
-  return name === 'checkedOn' ? today() : null
+  if (name !== 'checkedOn') return null
+  return dayInUk(draft.decision ? new Date(draft.decision.decidedAt) : new Date())
 }
 
 /** The value as it stands: the person's answer, or else what the form is given */

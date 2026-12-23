@@ -2,6 +2,7 @@ import logger from '../../logger'
 import FakeFundingData from '../data/fundingData/fakeFundingData'
 import FakeValidator from '../data/validator/fakeValidator'
 import type { Draft, DraftItem } from '../data/validator/types'
+import FundingDataError from '../data/fundingData/fundingDataError'
 import ValidatorError from '../data/validator/validatorError'
 import { resetConfig, signedInAs } from './testutils/appSetup'
 import formIn, { decoded } from './testutils/formIn'
@@ -298,8 +299,9 @@ describe('the check page', () => {
     expect(text).toContain('Old Growth Grant')
   })
 
-  it('shows the scheme once everything has an answer, and does not offer to approve it', async () => {
+  it('shows the scheme once everything has an answer, and only then offers to approve it', async () => {
     const { agent, send } = await signedInWith(aDraft())
+    expect((await agent.get(`${review}/check`).expect(200)).text).not.toContain('Approve and publish')
     await send({ ...EVERY_BLANK, next: 'check' })
 
     const text = words((await agent.get(`${review}/check`).expect(200)).text)
@@ -309,7 +311,8 @@ describe('the check page', () => {
     expect(text).toMatch(/No deadline <\/dd>/)
     expect(text).toMatch(/The whole of the UK <\/dd>/)
     expect(text).toContain('Based in Derbyshire')
-    expect(text).not.toContain('<form method="post" action="/drafts')
+    expect(text).toContain(`action="/drafts/${draftId}/approve"`)
+    expect(text).toContain('Approve and publish')
   })
 
   it('says when the ID is one the funding data API has already', async () => {
@@ -321,6 +324,484 @@ describe('the check page', () => {
 
     expect(text).toContain('Still to be answered (1)')
     expect(text).toContain('There is already a scheme with this ID')
+  })
+})
+
+const approve = `/drafts/${draftId}/approve`
+const finish = `/drafts/${draftId}/publish`
+const reject = `/drafts/${draftId}/reject`
+const schemeId = 'example-council-growth-grant'
+
+/** A draft with every question answered, and its check page's form sent as a browser would */
+async function readyToApprove() {
+  const all = await signedInWith(aDraft())
+  await all.send({ ...EVERY_BLANK, next: 'check' })
+  const form = formIn((await all.agent.get(`${review}/check`).expect(200)).text, approve)
+  const press = () => all.agent.post(approve).type('form').send(form)
+  /** Presses "Finish publishing" on the draft's page */
+  const pressFinish = async () => {
+    const { text } = await all.agent.get(`/drafts/${draftId}`).expect(200)
+    return all.agent.post(finish).type('form').send(formIn(text, finish))
+  }
+  const published = async () =>
+    (await all.fundingData.listSchemeOrigins({ kind: 'validator' })).schemes.map(({ id }) => id)
+  return { ...all, form, press, pressFinish, published }
+}
+
+const unavailable = () => new FundingDataError('unavailable', 'The funding data API did not answer in time')
+
+describe('approving a draft', () => {
+  it('publishes the scheme with the validator as its origin, and records who approved it', async () => {
+    const { agent, press, fundingData, validator, held } = await readyToApprove()
+
+    const res = await press()
+
+    expect(res.status).toBe(303)
+    expect(res.headers.location).toBe(`/schemes/${schemeId}`)
+    expect((await agent.get(`/schemes/${schemeId}`).expect(200)).text).toContain('The scheme is added')
+    const { scheme } = (await fundingData.getScheme(schemeId))!
+    expect(scheme).toMatchObject({ name: 'Growth Grant', type: 'grant', status: 'open', url: page })
+    expect(scheme.sectors ?? null).toBeNull()
+    const [origin] = (await fundingData.listSchemeOrigins({ id: schemeId })).schemes
+    expect(origin.origin).toEqual({ kind: 'validator', reference: page })
+    expect(validator.decisions).toEqual(['approve', 'published'])
+    expect(held().state).toBe('approved')
+    expect(held().decision).toMatchObject({ decidedBy: 'test-change', schemeId })
+    const draft = words((await agent.get(`/drafts/${draftId}`).expect(200)).text)
+    expect(draft).toContain('Approved by test-change on')
+    expect(draft).toContain(`href="/schemes/${schemeId}"`)
+    expect(draft).not.toContain('Review this draft')
+    expect(draft).not.toContain('Still needed before it can be published')
+  })
+
+  it('records the approval before anything is published', async () => {
+    const { press, fundingData, validator } = await readyToApprove()
+    const recorded: string[][] = []
+    const add = fundingData.addScheme.bind(fundingData)
+    jest.spyOn(fundingData, 'addScheme').mockImplementation(scheme => {
+      recorded.push([...validator.decisions])
+      return add(scheme)
+    })
+
+    await press()
+
+    expect(recorded).toEqual([['approve']])
+  })
+
+  it('publishes nothing if the approval cannot be recorded', async () => {
+    const { press, validator, published, held } = await readyToApprove()
+    jest.spyOn(validator, 'approveDraft').mockRejectedValueOnce(new ValidatorError('unavailable', 'It is down'))
+
+    expect((await press()).status).toBe(503)
+
+    expect(await published()).toEqual([])
+    expect(held().state).toBe('waiting-for-review')
+  })
+
+  it('makes one scheme when the button is pressed twice', async () => {
+    const { press, published, held } = await readyToApprove()
+
+    const both = await Promise.all([press(), press()])
+    const again = await press()
+
+    expect(both.map(({ status }) => status)).not.toContain(500)
+    expect(again.status).toBe(303)
+    expect(again.headers.location).toBe(`/drafts/${draftId}`)
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('is refused while anything is still to be answered, whatever is sent', async () => {
+    const { agent, fundingData, held } = await signedInWith(aDraft())
+    const { _csrf } = formIn((await agent.get(review)).text, review)
+
+    const res = await agent.post(approve).type('form').send({ _csrf, version: '3' })
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('Still to be answered (10)')
+    expect((await fundingData.listSchemeOrigins({ kind: 'validator' })).schemes).toEqual([])
+    expect(held().state).toBe('waiting-for-review')
+  })
+
+  it('is refused if the draft has changed since the person looked at it', async () => {
+    const { press, held, validator, published } = await readyToApprove()
+    validator.drafts.set(draftId, { ...held(), version: 9 })
+
+    const res = await press()
+
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('This draft changed while you were looking at it')
+    expect(formIn(res.text, approve).version).toBe('9')
+    expect(await published()).toEqual([])
+  })
+
+  it('is refused if the draft changes while it is being approved', async () => {
+    const { press, held, validator, published } = await readyToApprove()
+    jest.spyOn(validator, 'approveDraft').mockImplementationOnce(async () => {
+      validator.drafts.set(draftId, { ...held(), version: 9 })
+      throw new ValidatorError('changed', '409')
+    })
+
+    const res = await press()
+
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('This draft changed while you were looking at it')
+    expect(await published()).toEqual([])
+  })
+
+  it('shows each problem the API finds beside its question, and leaves the draft open', async () => {
+    const { press, fundingData, held, send, validator } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockRejectedValueOnce(
+      new FundingDataError('problems', '400', [
+        { field: 'summary', code: 'too-long', message: 'It must be 300 characters or fewer' },
+        { code: 'other', message: 'Something about the whole scheme' },
+      ]),
+    )
+
+    const res = await press()
+
+    expect(res.status).toBe(400)
+    const text = words(res.text)
+    expect(text).toContain('<a href="#summary">Summary: It must be 300 characters or fewer</a>')
+    expect(text).toContain('id="summary-error"')
+    expect(text).toContain('Something about the whole scheme')
+    expect(formIn(res.text, review)).toMatchObject({ eligibility: 'Based in Derbyshire' })
+    expect(held()).toMatchObject({ state: 'waiting-for-review', decision: null })
+    expect(validator.decisions).toEqual(['approve', 'not-published'])
+    expect((await send({ summary: 'Shorter', next: 'check' })).status).toBe(303)
+  })
+
+  it('leaves the draft open when another scheme has taken the ID meanwhile', async () => {
+    const { press, fundingData, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockImplementationOnce(async () => {
+      jest.spyOn(fundingData, 'listSchemeOrigins').mockResolvedValueOnce({
+        count: 1,
+        schemes: [{ id: schemeId, version: 1, origin: { kind: 'entered-by-hand' } }],
+      } as never)
+      throw new FundingDataError('exists', '409')
+    })
+
+    const res = await press()
+
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('There is already a scheme with this ID')
+    expect(held().state).toBe('waiting-for-review')
+  })
+
+  it('asks for another ID when another draft was approved with this one', async () => {
+    const { press, validator, published } = await readyToApprove()
+    const other = '1a2b3c4d-0000-4000-8000-000000000009'
+    const decision = { decidedBy: 'test-change', decidedAt: '2026-12-23T09:00:00Z', schemeId }
+    validator.drafts.set(other, aDraft({ id: other, state: 'being-published', decision }))
+
+    const res = await press()
+
+    expect(res.status).toBe(400)
+    expect(words(res.text)).toContain(
+      '<a href="#id">Another draft has been approved with this ID. Choose another ID</a>',
+    )
+    expect(await published()).toEqual([])
+  })
+
+  it('can be finished when the API did not answer, and the scheme was not saved', async () => {
+    const { agent, press, pressFinish, fundingData, published, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockRejectedValueOnce(unavailable())
+
+    const res = await press()
+
+    expect(res.headers.location).toBe(`/drafts/${draftId}`)
+    expect(held().state).toBe('being-published')
+    const { text } = await agent.get(`/drafts/${draftId}`).expect(200)
+    expect(text).toContain('This draft is approved, but not yet known to be published')
+    expect(text).not.toContain(`href="${review}"`)
+    await agent.get(review).expect(303)
+
+    expect((await pressFinish()).headers.location).toBe(`/schemes/${schemeId}`)
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('can be finished when the API did not answer, and the scheme was saved', async () => {
+    const { press, pressFinish, fundingData, published, held } = await readyToApprove()
+    const add = fundingData.addScheme.bind(fundingData)
+    jest.spyOn(fundingData, 'addScheme').mockImplementationOnce(async scheme => {
+      await add(scheme)
+      throw unavailable()
+    })
+    await press()
+    expect(held().state).toBe('being-published')
+
+    expect((await pressFinish()).headers.location).toBe(`/schemes/${schemeId}`)
+
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('can be finished when the validator could not be told that the scheme is published', async () => {
+    const { press, pressFinish, validator, published, held } = await readyToApprove()
+    jest.spyOn(validator, 'draftPublished').mockRejectedValueOnce(new ValidatorError('unavailable', 'It is down'))
+
+    expect((await press()).headers.location).toBe(`/drafts/${draftId}`)
+    expect(held().state).toBe('being-published')
+    await pressFinish()
+
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('does not open the draft again when its scheme is published, even if the API would refuse it now', async () => {
+    const { press, pressFinish, fundingData, published, held } = await readyToApprove()
+    const add = fundingData.addScheme.bind(fundingData)
+    jest
+      .spyOn(fundingData, 'addScheme')
+      .mockImplementationOnce(async scheme => {
+        await add(scheme)
+        throw unavailable()
+      })
+      .mockRejectedValueOnce(
+        new FundingDataError('problems', '400', [{ field: 'checkedOn', code: 'x', message: 'No' }]),
+      )
+    await press()
+
+    expect((await pressFinish()).headers.location).toBe(`/schemes/${schemeId}`)
+
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('stays as it is when the API cannot say whose scheme it has', async () => {
+    const { press, fundingData, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockRejectedValueOnce(new FundingDataError('exists', '409'))
+    jest.spyOn(fundingData, 'listSchemeOrigins').mockRejectedValueOnce(unavailable())
+
+    expect((await press()).headers.location).toBe(`/drafts/${draftId}`)
+
+    expect(held().state).toBe('being-published')
+  })
+
+  it('publishes with the day it was approved as the day it was checked, however late it is finished', async () => {
+    const { press, pressFinish, validator, fundingData, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockRejectedValueOnce(unavailable())
+    await press()
+    // Half past midnight in the UK, on the next day
+    validator.drafts.set(draftId, { ...held(), decision: { ...held().decision!, decidedAt: '2026-06-30T23:30:00Z' } })
+
+    await pressFinish()
+
+    expect((await fundingData.getScheme(schemeId))!.scheme.checkedOn).toBe('2026-07-01')
+  })
+
+  it('makes one scheme when two people finish at once', async () => {
+    const { press, pressFinish, fundingData, published, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockRejectedValueOnce(unavailable())
+    await press()
+
+    const both = await Promise.all([pressFinish(), pressFinish()])
+
+    expect(both.map(({ status }) => status)).toEqual([303, 303])
+    expect(await published()).toEqual([schemeId])
+    expect(held().state).toBe('approved')
+  })
+
+  it('shows the problems even if someone else has just opened the draft again', async () => {
+    const { press, fundingData, validator, held } = await readyToApprove()
+    jest.spyOn(fundingData, 'addScheme').mockImplementationOnce(async () => {
+      await validator.draftNotPublished(draftId, held().version)
+      throw new FundingDataError('problems', '400', [{ field: 'url', code: 'x', message: 'Not https' }])
+    })
+
+    const res = await press()
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('Not https')
+  })
+
+  it('gives as much of a very long address as the API takes for where the scheme came from', async () => {
+    const long = `https://www.example.org/${'a'.repeat(600)}`
+    const { agent, send, fundingData } = await signedInWith(
+      aDraft({ pages: [{ checkId: draftId, address: long, fetchedAt: '2026-12-22T10:01:00Z' }] }),
+    )
+    await send({ ...EVERY_BLANK, next: 'check' })
+    const form = formIn((await agent.get(`${review}/check`)).text, approve)
+
+    await agent.post(approve).type('form').send(form).expect(303)
+
+    const [{ origin }] = (await fundingData.listSchemeOrigins({ id: schemeId })).schemes
+    expect(origin).toEqual({ kind: 'validator', reference: long.slice(0, 500) })
+  })
+
+  it('opens the draft again when finishing shows that the API will not take the scheme', async () => {
+    const { press, pressFinish, fundingData, held } = await readyToApprove()
+    jest
+      .spyOn(fundingData, 'addScheme')
+      .mockRejectedValueOnce(unavailable())
+      .mockRejectedValueOnce(
+        new FundingDataError('problems', '400', [{ field: 'url', code: 'x', message: 'Not https' }]),
+      )
+    await press()
+
+    const res = await pressFinish()
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('Not https')
+    expect(held().state).toBe('waiting-for-review')
+  })
+
+  it('finishes only a draft that is being published, and only for the change level', async () => {
+    const { agent, fundingData } = await signedInWith(aDraft())
+    const add = jest.spyOn(fundingData, 'addScheme')
+    const { _csrf } = formIn((await agent.get(review)).text, review)
+    const missing = finish.replace(draftId, '1a2b3c4d-0000-4000-8000-00000000000f')
+
+    expect((await agent.post(finish).type('form').send({ _csrf })).headers.location).toBe(`/drafts/${draftId}`)
+    expect((await agent.post(missing).type('form').send({ _csrf })).status).toBe(404)
+    expect(add).not.toHaveBeenCalled()
+
+    const decision = { decidedBy: 'test-change', decidedAt: '2026-12-23T09:00:00Z', schemeId }
+    const view = await signedInWith(aDraft({ state: 'being-published', decision }), 'view')
+    const { text } = await view.agent.get(`/drafts/${draftId}`).expect(200)
+    expect(text).toContain('not yet known to be published')
+    expect(text).not.toContain('Finish publishing')
+  })
+})
+
+describe('deciding about a draft', () => {
+  it.each([approve, finish, reject])('needs the change level and the form’s token: %s', async path => {
+    const view = await signedInWith(aDraft(), 'view')
+    const change = await signedInWith(aDraft())
+    const { _csrf } = formIn((await view.agent.get('/')).text, '/sign-out')
+
+    const notAllowed = await view.agent.post(path).type('form').send({ _csrf, version: '3', reason: 'No' })
+    const noToken = await change.agent.post(path).type('form').send({ version: '3', reason: 'No' })
+
+    expect([notAllowed.status, noToken.status]).toEqual([403, 403])
+    expect(view.validator.decisions).toEqual([])
+    expect(change.validator.decisions).toEqual([])
+  })
+})
+
+describe('rejecting a draft', () => {
+  const opened = async () => {
+    const all = await signedInWith(aDraft())
+    const form = formIn((await all.agent.get(reject).expect(200)).text, reject)
+    const press = (reason: string) =>
+      all.agent
+        .post(reject)
+        .type('form')
+        .send({ ...form, reason })
+    return { ...all, press }
+  }
+
+  it('is offered on the draft and on its check page, to the change level only', async () => {
+    const { agent } = await signedInWith(aDraft())
+    const view = await signedInWith(aDraft(), 'view')
+
+    expect((await agent.get(`/drafts/${draftId}`)).text).toContain(`href="${reject}"`)
+    expect((await agent.get(`${review}/check`)).text).toContain(`href="${reject}"`)
+    expect((await view.agent.get(`/drafts/${draftId}`)).text).not.toContain(`href="${reject}"`)
+    await view.agent.get(reject).expect(403)
+  })
+
+  it('records who and why, and shows it as text only', async () => {
+    const { agent, press, held } = await opened()
+
+    const res = await press(' It is for <b>lenders</b>,\r\nnot businesses ')
+
+    expect(res.status).toBe(303)
+    expect(res.headers.location).toBe(`/drafts/${draftId}`)
+    expect(held().state).toBe('rejected')
+    expect(held().decision).toMatchObject({
+      decidedBy: 'test-change',
+      reason: 'It is for <b>lenders</b>,\nnot businesses',
+    })
+    const { text } = await agent.get(`/drafts/${draftId}`).expect(200)
+    expect(words(text)).toContain('Rejected by test-change on')
+    expect(text).toContain('It is for &lt;b&gt;lenders&lt;/b&gt;,<br>')
+    await agent.get(reject).expect(303)
+  })
+
+  it('needs a reason, that is not too long', async () => {
+    const { press, held } = await opened()
+
+    const none = await press(' \r\n ')
+    const long = await press('a'.repeat(501))
+
+    expect(none.status).toBe(400)
+    expect(none.text).toContain('Enter why you are rejecting it')
+    expect(long.status).toBe(400)
+    expect(long.text).toContain('Enter a reason of 500 characters or fewer')
+    expect(long.text).toContain('a'.repeat(501))
+    expect(held().state).toBe('waiting-for-review')
+    // A new line counts once, as the validator counts it
+    expect((await press(`${'a'.repeat(249)}\r\n${'a'.repeat(250)}`)).status).toBe(303)
+  })
+
+  it('keeps the reason when the validator will not take it, and says why', async () => {
+    const { press, validator } = await opened()
+    jest.spyOn(validator, 'rejectDraft').mockRejectedValueOnce(new ValidatorError('not-allowed', '400', 'Say more'))
+
+    const res = await press('No')
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('Say more')
+    expect(formIn(res.text, reject).reason).toBe('No')
+  })
+
+  it('works when the funding data API is down', async () => {
+    const { agent, fundingData, validator } = await signedInWith(aDraft())
+    jest.spyOn(fundingData, 'getLists').mockRejectedValue(unavailable())
+    const form = formIn((await agent.get(reject).expect(200)).text, reject)
+
+    await agent
+      .post(reject)
+      .type('form')
+      .send({ ...form, reason: 'Not a scheme' })
+      .expect(303)
+
+    expect(validator.decisions).toEqual(['reject'])
+  })
+
+  it('is not recorded if the draft has changed, before or while it is sent', async () => {
+    const { press, held, validator } = await opened()
+    jest.spyOn(validator, 'rejectDraft').mockImplementationOnce(async () => {
+      validator.drafts.set(draftId, { ...held(), version: 8 })
+      throw new ValidatorError('changed', '409')
+    })
+
+    const [during, before] = [await press('Not a scheme'), await press('Not a scheme')]
+
+    ;[during, before].forEach(res => {
+      expect(res.status).toBe(409)
+      expect(res.text).toContain('This draft changed while you were working on it')
+      expect(formIn(res.text, reject)).toMatchObject({ version: '8', reason: 'Not a scheme' })
+    })
+    expect(held().state).toBe('waiting-for-review')
+  })
+})
+
+describe('a draft from a page that was rejected before', () => {
+  it.each([`/drafts/${draftId}`, review, `${review}/check`])('says so, with who, when and why, on %s', async path => {
+    const rejected = '1a2b3c4d-0000-4000-8000-000000000007'
+    const { agent } = await signedInWith(
+      aDraft({
+        rejectedBefore: [
+          {
+            draftId: rejected,
+            address: page,
+            rejectedBy: 'team-2',
+            rejectedAt: '2026-12-20T10:00:00Z',
+            reason: 'For <i>lenders</i>',
+          },
+        ],
+      }),
+    )
+
+    const text = (await agent.get(path).expect(200)).text.replace(/\s+/g, ' ')
+
+    expect(text).toContain('Rejected before')
+    expect(text).toContain(`href="/drafts/${rejected}"`)
+    expect(text).toContain(`from ${page} was rejected by team-2 on 20 December 2026`)
+    expect(text).toContain('For &lt;i&gt;lenders&lt;/i&gt;')
   })
 })
 

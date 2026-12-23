@@ -50,6 +50,7 @@
     </div>
   </div>
 
+  {% include "../../partials/rejectedBefore.njk" %}
   {% include "../../partials/likelyMatches.njk" %}
 
   <form method="post" action="/drafts/{{ draft.id | urlencode }}/review" novalidate>

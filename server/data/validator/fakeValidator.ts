@@ -16,6 +16,9 @@ export default class FakeValidator implements Validator {
 
   private next = 1
 
+  /** What was recorded about drafts, in order, such as "approve" */
+  readonly decisions: string[] = []
+
   async askForCheck(address: string, requestedBy: string, draftId?: string): Promise<Check> {
     this.failIfAsked()
     if (!isSecureAddress(address)) {
@@ -55,19 +58,57 @@ export default class FakeValidator implements Validator {
   }
 
   async saveAnswers(id: string, version: number, answers: Answers): Promise<void> {
-    this.failIfAsked()
-    const draft = this.drafts.get(id)
-    if (!draft) {
-      throw new ValidatorError('unexpected', 'The funding validator returned 404')
-    }
-    if (draft.version !== version || draft.state !== 'waiting-for-review') {
-      throw new ValidatorError('changed', 'The funding validator returned 409')
-    }
+    const draft = this.draftToChange(id, 'waiting-for-review', version)
     const items = Object.entries(draft.items).map(([name, item]) => [
       name,
       { ...item, answered: name in answers, correction: answers[name] ?? null },
     ])
     this.drafts.set(id, { ...draft, version: version + 1, items: Object.fromEntries(items) })
+  }
+
+  async approveDraft(id: string, version: number, schemeId: string, decidedBy: string): Promise<number> {
+    const draft = this.draftToChange(id, 'waiting-for-review', version)
+    if ([...this.drafts.values()].some(other => other.decision?.schemeId === schemeId)) {
+      const detail = 'Another draft has been approved with this ID. Choose another ID'
+      throw new ValidatorError('not-allowed', 'The funding validator returned 400', detail)
+    }
+    this.decide(draft, 'approve', 'being-published', { decidedBy, decidedAt: '2026-12-23T10:00:00Z', schemeId })
+    return version + 1
+  }
+
+  async draftPublished(id: string, version: number): Promise<void> {
+    this.failIfAsked()
+    if (this.drafts.get(id)?.state === 'approved') return
+    const draft = this.draftToChange(id, 'being-published', version)
+    this.decide(draft, 'published', 'approved', draft.decision!)
+  }
+
+  async draftNotPublished(id: string, version: number): Promise<void> {
+    this.decide(this.draftToChange(id, 'being-published', version), 'not-published', 'waiting-for-review', null)
+  }
+
+  async rejectDraft(id: string, version: number, reason: string, decidedBy: string): Promise<void> {
+    const draft = this.draftToChange(id, 'waiting-for-review', version)
+    this.decide(draft, 'reject', 'rejected', { decidedBy, decidedAt: '2026-12-23T10:00:00Z', reason })
+  }
+
+  private draftToChange(id: string, state: Draft['state'], version: number): Draft {
+    this.failIfAsked()
+    const draft = this.drafts.get(id)
+    if (!draft) {
+      throw new ValidatorError('unexpected', 'The funding validator returned 404')
+    }
+    if (draft.state !== state || draft.version !== version) {
+      throw new ValidatorError('changed', 'The funding validator returned 409')
+    }
+    return draft
+  }
+
+  private decide(draft: Draft, what: string, state: Draft['state'], decision: Draft['decision']) {
+    this.decisions.push(what)
+    // Like the validator, with nothing more to compare once a person has decided
+    const compared = decision ? { likelyMatches: null, rejectedBefore: null } : {}
+    this.drafts.set(draft.id, { ...draft, ...compared, version: draft.version + 1, state, decision })
   }
 
   private failIfAsked() {

@@ -237,7 +237,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 
 | Page | Level | What it does |
 | ---- | ----- | ------------ |
-| `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when |
+| `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when. Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read |
 | `/drafts/:id` | View | The draft, with any answers a person has given so far. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |

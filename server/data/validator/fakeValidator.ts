@@ -44,12 +44,18 @@ export default class FakeValidator implements Validator {
 
   async listChecks(): Promise<CheckList> {
     this.failIfAsked()
-    return { checks: [...this.checks] }
+    return { checks: this.checks.map(check => this.withDraftState(check)) }
   }
 
   async getCheck(id: string): Promise<Check | undefined> {
     this.failIfAsked()
-    return this.checks.find(check => check.id === id)
+    const found = this.checks.find(check => check.id === id)
+    return found && this.withDraftState(found)
+  }
+
+  private withDraftState(check: Check): Check {
+    const state = check.draftId ? this.drafts.get(check.draftId)?.state : undefined
+    return state ? { ...check, draftState: state } : check
   }
 
   async getDraft(id: string): Promise<Draft | undefined> {

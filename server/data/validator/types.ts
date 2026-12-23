@@ -18,6 +18,8 @@ export interface Check {
   finishedAt?: string
   /** The draft the page is in, once it has been read */
   draftId?: string
+  /** Where that draft has got to: whether a person still has to decide about it, or what they decided */
+  draftState?: DraftState
 }
 
 export interface CheckList {

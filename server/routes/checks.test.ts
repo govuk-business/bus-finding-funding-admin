@@ -155,6 +155,38 @@ describe('checks', () => {
     expect(text).not.toContain('Ask for a page to be checked')
   })
 
+  it.each([
+    ['waiting-for-review', 'Ready for review', 'green'],
+    ['being-published', 'Approved, and being published', 'yellow'],
+    ['approved', 'Approved', 'turquoise'],
+    ['rejected', 'Rejected', 'orange'],
+    ['a-state-added-later', 'a-state-added-later', 'grey'],
+  ])('say what was decided about their draft: %s', async (state, shown, colour) => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, { ...aDraft(), state: state as Draft['state'] })
+    validator.checks.push(aCheck())
+    const agent = await signedInWith(validator, 'view')
+
+    const pages = await Promise.all(['/checks', `/checks/${aCheck().id}`].map(path => agent.get(path).expect(200)))
+
+    pages.forEach(({ text }) => {
+      const [, tagColour, tag] = text.match(/<strong class="govuk-tag govuk-tag--([a-z]+)">([^<]*)</) ?? []
+      expect([tag?.trim(), tagColour]).toEqual([shown, colour])
+    })
+  })
+
+  it('still say how a check is getting on when its page is for a draft someone has decided about', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, { ...aDraft(), state: 'rejected' })
+    validator.checks.push(aCheck({ state: 'could-not-be-checked', reason: 'not-found' }))
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get('/checks').expect(200)
+
+    expect(text).toContain('Could not be checked')
+    expect(text).not.toContain('Rejected')
+  })
+
   it('say when there are none', async () => {
     const agent = await signedInWith(new FakeValidator(), 'view')
 

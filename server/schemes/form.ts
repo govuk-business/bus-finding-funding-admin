@@ -1,5 +1,6 @@
 import type { Problem } from '../data/fundingData/fundingDataError'
 import type { ChangedScheme, Lists, NewScheme, Scheme } from '../data/fundingData/types'
+import { areasTyped } from './areas'
 import { LABELS } from './display'
 
 /**
@@ -278,31 +279,6 @@ function fieldFrom(field: Field, sent: FormValues, lists: Lists): Parsed {
   }
 }
 
-/** The local authorities typed, one to a line, by name or code. A county stands for all its districts */
-function localAuthoritiesFrom(text: string, lists: Lists): { codes: string[]; unknown: string[] } {
-  const byName = new Map<string, string[]>()
-  lists.areas.forEach(area => {
-    const local = area.level === 'local-authority' ? [area.code] : []
-    const codes = area.level === 'county' ? (area.districts ?? []) : local
-    if (codes.length) {
-      byName.set(area.name.toLowerCase(), codes)
-      byName.set(area.code.toLowerCase(), codes)
-    }
-  })
-  const codes: string[] = []
-  const unknown: string[] = []
-  tidy(text)
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-    .forEach(line => {
-      const found = byName.get(line.toLowerCase())
-      if (found) codes.push(...found)
-      else unknown.push(line)
-    })
-  return { codes: [...new Set(codes)], unknown }
-}
-
 function areasFrom(sent: FormValues, lists: Lists): Parsed {
   const named = (level: string) => new Set(lists.areas.filter(area => area.level === level).map(area => area.name))
   const countries = [...new Set(many(sent.countries))]
@@ -313,16 +289,21 @@ function areasFrom(sent: FormValues, lists: Lists): Parsed {
   if (!regions.every(name => named('region').has(name))) {
     return { error: { href: '#regions', text: 'Choose the regions from the list' } }
   }
-  const { codes, unknown } = localAuthoritiesFrom(one(sent.localAuthorities), lists)
-  if (unknown.length) {
-    const shown = unknown.slice(0, 3).join(', ')
+  const typed = areasTyped(one(sent.localAuthorities), lists)
+  if (typed.problems.length) {
+    const { problems: shown, moreProblems: more } = typed
+    if (more) shown.push(`There ${more === 1 ? 'is 1 more problem' : `are ${more} more problems`} like this`)
     return {
       error: {
         href: '#localAuthorities',
-        text: `Check the spelling of ${shown}${unknown.length > 3 ? ` and ${unknown.length - 3} more` : ''}. Each line must be a local authority or a county`,
+        text: shown.reduce((all, next) => `${all}${all.endsWith('?') ? '' : '.'} ${next}`),
       },
     }
   }
+  // A country or region that was typed counts as ticked
+  countries.push(...typed.countries.filter(name => !countries.includes(name)))
+  regions.push(...typed.regions.filter(name => !regions.includes(name)))
+  const codes = typed.localAuthorities
   if (!countries.length && !regions.length && !codes.length) return { value: null }
   return {
     value: {

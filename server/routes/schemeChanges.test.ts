@@ -195,7 +195,7 @@ describe('changing a scheme', () => {
     const { agent } = await signedIn()
     const res = await sendChange(agent, { localAuthorities: 'Amber Valley\nNowhere at all' })
     expect(res.status).toBe(400)
-    expect(res.text).toContain('Check the spelling of Nowhere at all')
+    expect(res.text).toContain('Nowhere at all is not on the list. Check the spelling, or use its code')
   })
 
   it('goes back from the check page to the form with what the person entered', async () => {

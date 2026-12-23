@@ -37,7 +37,7 @@ flowchart LR
     findFunding --> ffRedis[("Redis<br/>visitors' answers")]
     admin --> adminRedis[("Redis<br/>staff sessions and<br/>checked workbooks")]
     admin -- "sign-in codes" --> notify["GOV.UK Notify"]
-    admin -. "asks for checks, reads drafts,<br/>saves answers and decisions" .-> validator["Funding validator<br/>Java, not deployed yet"]
+    admin -. "asks for checks, reads drafts,<br/>saves answers and decisions" .-> validator["Funding validator<br/>Java, with its own Postgres"]
 ```
 
 | Part | What it does | Repository | On Heroku |
@@ -45,7 +45,7 @@ flowchart LR
 | Find funding | The public website. Asks a business a few questions and shows the schemes that match. Only reads schemes | [business-finding-funding](https://github.com/govuk-business/business-finding-funding) | `govuk-business-finding-funding`, with its own Redis |
 | Funding data API | Holds the schemes in Postgres, checks every change against its rules, keeps the history, and publishes the schemes as JSON | [bus-finding-funding-api](https://github.com/govuk-business/bus-finding-funding-api) | `govuk-business-funding-data`, with its own Postgres |
 | Funding admin | This website. Where staff read and change the schemes | This repository | `finding-funding-curation`, with its own Redis |
-| Funding validator | Reads a page about a funding scheme and prepares a draft for a person to review. It never changes the schemes | [bus-finding-funding-validator](https://github.com/govuk-business/bus-finding-funding-validator) | Not deployed yet. Until it is, the Funding admin offers no checks |
+| Funding validator | Reads a page about a funding scheme and prepares a draft for a person to review. It never changes the schemes | [bus-finding-funding-validator](https://github.com/govuk-business/bus-finding-funding-validator) | `bus-find-funding-validator`, with its own Postgres. The Funding admin offers checks once it has been given the validator's address and a token |
 
 Three things follow from this picture.
 
@@ -168,7 +168,7 @@ Every scheme records its origin:
 | ------ | ------- |
 | `workbook` (`one-platform-workbook`) | Loaded from the One Platform schema workbook. The schemes copied from the old API have this origin too |
 | `entered-by-hand` | Added by a member of staff through the form |
-| `validator` | Read from a funding page by the funding validator, and approved here by a member of staff. Its reference is the address of the page. Not used until the validator is deployed |
+| `validator` | Read from a funding page by the funding validator, and approved here by a member of staff. Its reference is the address of the page |
 
 The API refuses a change from one origin to a scheme that came from another. So loading the workbook can never change or close a scheme that someone added by hand. The origin is not published. `GET /v1/scheme-origins` gives it to a client with the write role.
 
@@ -296,23 +296,23 @@ Uploading a spreadsheet is how schemes get into the service today, because that 
 
 The [funding pipeline design](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6126501906) has two more parts:
 
-- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It is built but not deployed yet. Where the website has been told where it is, staff can already ask it for checks and review its drafts here. The answers they give, and what they decide, are kept by the validator with the draft. A draft that is approved is sent to the API
+- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It has been on Heroku since 23 December 2026. Where the website has been told where it is, staff ask it for checks and review its drafts here. The answers they give, and what they decide, are kept by the validator with the draft. A draft that is approved is sent to the API
 - the **funding searcher** ([FF-229](https://gov-uk.atlassian.net/browse/FF-229)) reads the lists and directories we know of, and looks for schemes we have not seen. It is still to be built
 
-They will not change the published schemes themselves. They put what they find in a review list, with the evidence for each value. The Funding admin will show that list, a person will approve or correct each item, and the Funding admin will send what they approve to the API, in their name. So there is still one way to change the published list, and a named person approves every change.
+Neither changes the published schemes itself. The validator keeps what it finds as drafts for review, with the evidence for each value. The Funding admin shows those drafts, a person approves or corrects each one, and the Funding admin sends what they approve to the API, in their name. What the searcher finds will go for review in the same way. So there is still one way to change the published list, and a named person approves every change.
 
 ```mermaid
 flowchart LR
     pages["Funding pages,<br/>lists and directories"] --> searcher["Funding searcher<br/>(to be built)"]
-    pages --> validator["Funding validator<br/>(not deployed yet)"]
-    searcher --> review[("Review list<br/>(to be built)")]
+    pages --> validator["Funding validator"]
+    searcher --> review[("Drafts for review,<br/>kept by the validator")]
     validator --> review
     review -- "suggested schemes and changes" --> admin["Funding admin"]
     workbook["Workbook<br/>(for now)"] -. "uploaded by staff" .-> admin
     admin -- "what a person approves" --> api["Funding data API"]
 ```
 
-What carries over is the part that matters: the API's rules. An approved suggestion will be saved one scheme at a time, as a person adding or changing a scheme by hand is today: `POST /v1/schemes` to add one, and `PUT /v1/schemes/{id}` with its version to change one. The API checks it by the same rules as a workbook row, and refuses it if the scheme changed since. `POST /v1/scheme-changes`, which saves a set of schemes together, is only for a workbook. The reading of the spreadsheet and that set are the parts specific to the workbook, and they can be removed, or kept for an occasional bulk load, when the new route is working.
+What carries over is the part that matters: the API's rules. An approved draft is saved as one new scheme, as a person adding a scheme by hand is: `POST /v1/schemes`. A draft cannot yet change a scheme that is already published. When it can, it will use `PUT /v1/schemes/{id}` with the scheme's version, as a change by hand does. The API checks either by the same rules as a workbook row, and refuses a change if the scheme has changed since. `POST /v1/scheme-changes`, which saves a set of schemes together, is only for a workbook. The reading of the spreadsheet and that set are the parts specific to the workbook, and they can be removed, or kept for an occasional bulk load, when the new route is working.
 
 ## What is kept, and where
 

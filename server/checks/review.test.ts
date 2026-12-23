@@ -170,6 +170,12 @@ describe('the answers from a review', () => {
     expect(from(aDraft({}, answers))).toEqual({ answers, errors: [] })
   })
 
+  it('hold a region that was typed among the local authorities with those that were ticked', () => {
+    expect(from(aDraft(), { regions: 'North West', localAuthorities: 'E12000005\r\nE07000032' }).answers).toEqual({
+      areas: { regions: ['North West', 'West Midlands'], localAuthorities: ['E07000032'] },
+    })
+  })
+
   it('are kept for something the draft does not hold yet, as the funding data API may have added it since', () => {
     const changes = { 'reviewBy-day': '1', 'reviewBy-month': '2', 'reviewBy-year': '2027' }
 
@@ -234,6 +240,8 @@ describe('the answers from a review', () => {
     ],
     ['an amount with its blank', { amountMin: '5', blank: ['amountMin'] }, '#amountMin'],
     ['areas with their blank', { countries: ['Wales'], blank: 'areas' }, '#countries'],
+    ['a region that is typed, with its blank', { localAuthorities: 'E12000005', blank: 'areas' }, '#countries'],
+    ['an area that is not on the list', { localAuthorities: 'Nowhere' }, '#localAuthorities'],
     [
       'a date that is not one',
       { 'reviewBy-day': '31', 'reviewBy-month': '2', 'reviewBy-year': '2027' },

@@ -216,9 +216,10 @@ Its history, `/schemes/:id/history`, needs the change level, because it can hold
 
 Someone with the change level can change a scheme at `/schemes/:id/change`, or close it at `/schemes/:id/close`. Both go to a check page that shows what will change, and nothing is saved until they confirm.
 
-- The form is one page, in sections. A scheme's type cannot change, so the form has only the details for its own type. Local authorities are typed one to a line, by name or code, and a county stands for all of its districts.
+- The form is one page, in sections. A scheme's type cannot change, so the form has only the details for its own type.
 - The form checks only what it must to build a scheme: that what is needed is there, that dates are real dates and that amounts are whole numbers. The API checks every rule when the change is saved. Each problem it finds is shown next to its field, with what the person entered.
 - A property whose fields are sent back as they were keeps its value exactly as the API held it. So a change to one thing changes nothing else, and a scheme held for a whole county stays held that way. The code is in `server/schemes/form.ts`.
+- Areas can be typed by name or code, one to a line or with commas between them. A county stands for all of its districts. The names people use for councils are recognised, such as "Sheffield City Council", and so are the older codes for Sheffield and Barnsley. A region or country typed there counts as ticked. A name that is not found is shown with the closest ones. The code is in `server/schemes/areas.ts`.
 - Closing a scheme sets its status, records the status as checked today, and names the scheme that replaces it, if there is one. A closed scheme stays in the list.
 - The change is saved with the version the person started from. If someone else has changed the scheme since, nothing is saved: the person is told, and shown the latest version to make their change again.
 - Between the check and the save, the change is held in the person's session. A second press of the save button does not save it twice.

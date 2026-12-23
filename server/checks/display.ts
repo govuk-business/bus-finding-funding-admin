@@ -49,6 +49,21 @@ const DRAFT_STATES: Record<string, string> = {
   rejected: 'Rejected',
 }
 
+/** The colour of the tag for a draft that a person has decided about */
+const DECIDED_COLOURS: Record<string, string> = {
+  'being-published': 'yellow',
+  approved: 'turquoise',
+  rejected: 'orange',
+}
+
+/** The state of a check until its page is read and a person decides about the draft, and then what they decided */
+function stateShown({ state, draftState }: Check): { text: string; colour: string } {
+  if (state === 'ready-for-review' && draftState && draftState !== 'waiting-for-review') {
+    return { text: DRAFT_STATES[draftState] ?? draftState, colour: DECIDED_COLOURS[draftState] ?? 'grey' }
+  }
+  return STATES[state] ?? { text: state, colour: 'grey' }
+}
+
 /** The marks, in the order a person should look at them, with a heading and what each means */
 const MARKS: Array<{ mark: Mark; heading: string; about: string }> = [
   {
@@ -82,7 +97,7 @@ export function checkShown(check: Check): CheckShown {
   return {
     id: check.id,
     address: check.address,
-    state: STATES[check.state] ?? { text: check.state, colour: 'grey' },
+    state: stateShown(check),
     reason: check.reason ? (REASONS[check.reason] ?? check.reason) : undefined,
     requestedBy: check.requestedBy,
     requestedAt: dateTimeShown(check.requestedAt),

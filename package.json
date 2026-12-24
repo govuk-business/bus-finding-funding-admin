@@ -80,7 +80,7 @@
     "multer": "2.5.0",
     "nocache": "4.0.0",
     "nunjucks": "3.2.4",
-    "read-excel-file": "9.3.25",
+    "read-excel-file": "9.3.29",
     "redis": "6.4.0"
   }
 }

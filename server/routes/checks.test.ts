@@ -2,7 +2,7 @@ import request from 'supertest'
 import logger from '../../logger'
 import FakeValidator from '../data/validator/fakeValidator'
 import ValidatorError from '../data/validator/validatorError'
-import type { Check, Draft } from '../data/validator/types'
+import type { AiReading, Check, Draft } from '../data/validator/types'
 import type { Services } from '../services'
 import routes from '.'
 import { appWithAllRoutes, csrfTokenIn, resetConfig, signedInAs } from './testutils/appSetup'
@@ -513,6 +513,235 @@ describe('a draft', () => {
     expect(text).not.toContain('<script>alert(1)</script>')
     expect(text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
     expect(text).not.toContain('href="javascript:')
+  })
+
+  describe('that the AI reader was asked to read', () => {
+    const reading = (changes: Partial<AiReading> = {}): AiReading => ({
+      address: page,
+      fetchedAt,
+      outcome: 'read',
+      readAt: '2026-12-22T10:01:30Z',
+      model: 'example-model',
+      pageKind: 'one-scheme',
+      pageKindWords: null,
+      amount: { said: 'given', words: null },
+      areas: { said: 'not-said', words: null },
+      sectors: { said: 'given', words: null },
+      ...changes,
+    })
+    const suggested = (value: unknown, text: string) => ({
+      value,
+      asRead: null,
+      evidence: [{ ...evidence(text), readBy: 'ai' }],
+    })
+    /** As the validator builds it: what code read is kept, and nothing the AI reader suggested is marked clear */
+    function withSuggestions(changes: Partial<Draft> = {}): Draft {
+      const { items } = aDraft()
+      return {
+        ...aDraft(),
+        items: {
+          ...items,
+          amount: { ...items.amount, values: [...items.amount.values, suggested({ max: 7500 }, 'Up to £7,500 each.')] },
+          sectors: { ...items.sectors, values: [suggested(['manufacturing'], 'For <b>makers</b> and manufacturers.')] },
+        },
+        aiReadings: [reading()],
+        ...changes,
+      }
+    }
+    async function pageFor(draft: Draft) {
+      const validator = new FakeValidator()
+      validator.drafts.set(draftId, draft)
+      const agent = await signedInWith(validator, 'view')
+      return (await agent.get(`/drafts/${draftId}`).expect(200)).text
+    }
+    const words = (html: string) => decoded(html).replace(/\s+/g, ' ')
+    const tags = (html: string) => html.split('govuk-tag--purple').length - 1
+
+    it('says that an AI model read the pages and when, and tags only what it suggested', async () => {
+      const html = await pageFor(withSuggestions())
+      const text = words(html)
+
+      expect(text).toContain('How the pages were read')
+      expect(text).toContain('The validator’s code read the pages, and so did an AI model. The AI model only suggests.')
+      expect(text).toContain('Nothing that is tagged is filled in when the draft is reviewed.')
+      expect(text).toContain(': read on 22 December 2026 at 10:01am, as a page about one scheme')
+      expect(tags(html)).toBe(2)
+      expect(text).toContain('Up to £7,500')
+      expect(text).toContain('“Up to £7,500 each.”')
+      expect(text).toContain('Manufacturing')
+      expect(text).toContain('£1,000 to £5,000')
+      expect(html).not.toContain('<b>makers')
+      expect(html).toContain('“For &lt;b&gt;makers&lt;/b&gt; and manufacturers.”')
+    })
+
+    it('says when the AI reading of a page did not happen', async () => {
+      const failed = reading({
+        outcome: 'failed',
+        model: null,
+        pageKind: null,
+        amount: null,
+        areas: null,
+        sectors: null,
+      })
+
+      const html = await pageFor({ ...aDraft(), aiReadings: [failed] })
+      const text = words(html)
+
+      expect(text).toContain(': the reading did not happen when it was tried on 22 December 2026 at 10:01am')
+      expect(text).toContain('so nothing was suggested from this page. The validator does not say why')
+      expect(text).toContain('Its AI reader was asked to read them as well, but the reading did not happen')
+      expect(text).not.toContain('so did an AI model')
+      expect(text).not.toContain('What it suggested is tagged')
+      expect(text).not.toContain('as a page')
+      expect(tags(html)).toBe(0)
+    })
+
+    it('says which page was read and which was not, when only some were', async () => {
+      const other = 'https://www.example.org/who-can-apply'
+      const failed = reading({ address: other, outcome: 'failed', model: null, pageKind: null })
+
+      const text = words(await pageFor(withSuggestions({ aiReadings: [reading(), failed] })))
+
+      expect(text).toContain('The validator’s code read the pages, and so did an AI model.')
+      expect(text).toContain(`${page}</a>: read on 22 December 2026 at 10:01am, as a page about one scheme`)
+      expect(text).toContain(`${other}</a>: the reading did not happen when it was tried on`)
+    })
+
+    it('still says that a page was read when it does not know the kind of page', async () => {
+      const text = words(await pageFor({ ...aDraft(), aiReadings: [reading({ pageKind: 'a-new-kind' })] }))
+
+      expect(text).toContain(': read on 22 December 2026 at 10:01am, as a page of a kind this website does not know')
+      expect(text).not.toContain('a-new-kind')
+      expect(text).not.toContain('lists several schemes')
+    })
+
+    it('links only to a secure web address, for a page the AI reader read', async () => {
+      const several = reading({ address: SCRIPT_ADDRESS, pageKind: 'several-schemes', pageKindWords: 'Our schemes' })
+
+      const html = await pageFor({ ...aDraft(), aiReadings: [several] })
+
+      expect(html).toContain('lists several schemes')
+      expect(html.split(SCRIPT_ADDRESS).length).toBeGreaterThan(3)
+      expect(html).not.toContain('href="javascript:')
+    })
+
+    it('says at the top when a page lists several schemes, with the page’s words as text only', async () => {
+      const several = reading({
+        pageKind: 'several-schemes',
+        pageKindWords: 'We run <b>five</b> grant schemes.',
+        amount: null,
+        areas: null,
+        sectors: null,
+      })
+
+      const html = await pageFor({ ...aDraft(), aiReadings: [several] })
+      const text = words(html)
+
+      const warning = 'An AI model found that a page of this draft lists several schemes'
+      expect(text).toContain(
+        `${warning}, so it suggested nothing from that page. Check each scheme’s own page instead.`,
+      )
+      expect(text.indexOf(warning)).toBeLessThan(text.indexOf('Pages it was read from'))
+      expect(html).toContain('“We run &lt;b&gt;five&lt;/b&gt; grant schemes.”')
+      expect(html).not.toContain('<b>five')
+      expect(text).toContain('as a page that lists several schemes')
+    })
+
+    it('does not warn of several schemes for a page about one, or one that is not about funding', async () => {
+      const html = await pageFor({ ...aDraft(), aiReadings: [reading(), reading({ pageKind: 'not-funding' })] })
+
+      expect(html).not.toContain('lists several schemes')
+      expect(html).toContain('as a page that is not about funding')
+    })
+
+    it('says where a page gives no limit, and does not say that nothing was found for it', async () => {
+      const { items } = aDraft()
+      const noLimit = reading({
+        areas: { said: 'no-limit', words: 'Open to businesses anywhere in the UK.' },
+        sectors: { said: 'no-limit', words: 'Businesses in any sector can apply.' },
+      })
+
+      const html = await pageFor({
+        ...aDraft(),
+        items: { ...items, areas: { ...items.closesOn } },
+        aiReadings: [noLimit],
+      })
+      const text = words(html)
+
+      expect(text).toContain('The pages do not say (2)')
+      expect(text).toContain('The validator’s code found nothing for these. Anything shown here is tagged')
+      expect(text).not.toContain('Nothing was found for these.')
+      expect(text).toContain('The page says it covers the whole of the UK')
+      expect(text).toContain('“Open to businesses anywhere in the UK.”')
+      expect(text).toContain('The page says it is open to all sectors')
+      expect(text).toContain('“Businesses in any sector can apply.”')
+      expect(tags(html)).toBe(2)
+    })
+
+    it.each([
+      ['has no sentence', { said: 'no-limit', words: null }],
+      ['has a sentence with no words', { said: 'no-limit', words: '   ' }],
+      ['says only that the page does not say', { said: 'not-said', words: 'Open to businesses anywhere in the UK.' }],
+    ])('does not say that a page gives no limit when the reading %s', async (_, areas) => {
+      const { items } = aDraft()
+
+      const html = await pageFor({
+        ...aDraft(),
+        items: { ...items, areas: { ...items.closesOn } },
+        aiReadings: [reading({ areas })],
+      })
+
+      expect(html).not.toContain('The page says it covers the whole of the UK')
+      expect(html).toContain('Nothing was found for these.')
+      expect(tags(html)).toBe(0)
+    })
+
+    it('does not say that a page gives no limit beside a value that code read clearly', async () => {
+      const { items } = aDraft()
+      const wales = {
+        value: { countries: ['Wales'] },
+        asRead: 'Wales',
+        evidence: [evidence('For businesses in Wales')],
+      }
+      const noLimit = reading({ areas: { said: 'no-limit', words: 'Open to businesses anywhere in the UK.' } })
+
+      const html = await pageFor({
+        ...aDraft(),
+        items: { ...items, areas: { ...items.name, values: [wales] } },
+        aiReadings: [noLimit],
+      })
+
+      expect(html).toContain('Countries: Wales')
+      expect(html).not.toContain('The page says it covers the whole of the UK')
+      expect(tags(html)).toBe(0)
+    })
+
+    it('warns at the top, and tags what was suggested as made up, when the validator is using its made-up reader', async () => {
+      const html = await pageFor(withSuggestions({ aiReadings: [reading({ model: 'made-up' })] }))
+      const text = words(html)
+
+      const warning = 'No AI model read these pages. The validator is using its made-up reader'
+      expect(text).toContain(warning)
+      expect(text.indexOf(warning)).toBeLessThan(text.indexOf('Pages it was read from'))
+      expect(tags(html)).toBe(2)
+      expect(text.split('Read by AI (made up) </strong>')).toHaveLength(3)
+      expect(text).not.toContain('Read by AI </strong>')
+      expect(text).toContain('What it suggested is tagged “Read by AI (made up)” below')
+    })
+
+    it('has no warning that the reader is made up when an AI model read the pages', async () => {
+      const text = words(await pageFor(withSuggestions()))
+
+      expect(text).not.toContain('made-up reader')
+      expect(text).not.toContain('(made up)')
+    })
+
+    it.each([undefined, []])('is as it was when the validator has no AI reading: %j', async aiReadings => {
+      const html = await pageFor({ ...aDraft(), aiReadings })
+
+      expect(html).not.toMatch(/Read by AI|AI model|made-up reader|govuk-tag--purple|several schemes|pages were read/)
+      expect(html).toContain('Nothing was found for these.')
+    })
   })
 
   it.each(['1a2b3c4d-0000-4000-8000-000000000009', 'not-an-id'])('is not found for %s', async id => {

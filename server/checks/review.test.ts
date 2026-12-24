@@ -316,6 +316,93 @@ describe('what is still needed', () => {
   })
 })
 
+describe('what the AI reader suggested', () => {
+  const needed = (draft: Draft) => stillNeeded(draft, lists).map(({ href }) => href)
+  const suggested = (mark: Mark, ...values: unknown[]): DraftItem => ({
+    ...item(mark),
+    values: values.map(value => ({
+      value,
+      asRead: null,
+      evidence: [
+        { address: 'https://www.example.org', text: 'A sentence', readBy: 'ai', fetchedAt: '2026-12-22T10:00:00Z' },
+      ],
+    })),
+  })
+  /** As the validator marks them: never clear */
+  const asMarked = {
+    sectors: suggested('for-person-to-decide', ['manufacturing'], ['technology']),
+    areas: suggested('unclear', { countries: ['Wales'] }),
+    amount: suggested('unclear', { min: 2000, max: 25000 }),
+  }
+  /** As the validator must never mark them */
+  const markedClear = {
+    sectors: suggested('clear', ['manufacturing']),
+    areas: suggested('clear', { countries: ['Wales'] }),
+    amount: suggested('clear', { min: 2000, max: 25000 }),
+  }
+  const QUESTIONS = ['#sectors', '#countries', '#amountMin', '#amountMax']
+
+  it.each([
+    ['as the validator marks it', asMarked],
+    ['even if the validator were to mark it clear', markedClear],
+  ])('is never filled in or ticked, %s', (_, items) => {
+    const values = reviewValues(aDraft(items), lists)
+
+    expect(values).toMatchObject({ sectors: [], countries: [], amountMin: '', amountMax: '', blank: [] })
+  })
+
+  it.each([
+    ['as the validator marks it', asMarked],
+    ['even if the validator were to mark it clear', markedClear],
+  ])('must be answered before the draft can be approved, %s', (_, items) => {
+    const proposed = { id: 'my-grant', checkedOn: '2026-12-22' }
+    const others = { blank: ['closesOn', 'purposes', 'businessStages', 'legalStructures'] }
+    const used = { sectors: ['manufacturing'], countries: ['Wales'], amountMin: '2000', amountMax: '25000' }
+    const blank = [...others.blank, 'sectors', 'areas', 'amountMin', 'amountMax']
+    const draft = aDraft(items, proposed)
+
+    expect(needed(draft)).toEqual(expect.arrayContaining(QUESTIONS))
+    // In any order: what is unclear comes first
+    expect(needed(aDraft(items, { ...proposed, ...from(draft, others).answers })).sort()).toEqual([...QUESTIONS].sort())
+    expect(needed(aDraft(items, { ...proposed, ...from(draft, { ...others, ...used }).answers }))).toEqual([])
+    expect(needed(aDraft(items, { ...proposed, ...from(draft, { blank }).answers }))).toEqual([])
+  })
+
+  it('is not in the scheme until a person gives it as their answer', () => {
+    const used = from(aDraft(markedClear), { sectors: ['manufacturing'], amountMin: '2000', amountMax: '25000' })
+
+    expect(schemeFrom(aDraft(markedClear))).not.toHaveProperty('sectors')
+    expect(schemeFrom(aDraft(markedClear))).not.toHaveProperty('areas')
+    expect(schemeFrom(aDraft(markedClear))).not.toHaveProperty('amount')
+    expect(used.answers).toMatchObject({ sectors: ['manufacturing'], amount: { min: 2000, max: 25000 } })
+    expect(schemeFrom(aDraft(markedClear, used.answers))).toMatchObject({
+      sectors: ['manufacturing'],
+      amount: { min: 2000, max: 25000 },
+    })
+  })
+
+  it('does not stand in the way of a value that code read clearly', () => {
+    const byCode = {
+      value: ['technology'],
+      asRead: 'Technology',
+      evidence: [
+        {
+          address: 'https://www.example.org',
+          text: 'For technology firms',
+          readBy: 'code',
+          fetchedAt: '2026-12-22T10:00:00Z',
+        },
+      ],
+    }
+    const both: DraftItem = {
+      ...item('clear'),
+      values: [...suggested('clear', ['manufacturing']).values, byCode],
+    }
+
+    expect(reviewValues(aDraft({ sectors: both }), lists).sectors).toEqual(['technology'])
+  })
+})
+
 describe('the scheme as it stands', () => {
   it('has the answers and what was read clearly, but nothing blank, unclear or for another type', () => {
     const draft = aDraft(

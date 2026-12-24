@@ -241,7 +241,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 | `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when. Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read. For a page asked for as an addition to a draft, it links to that draft from the start |
-| `/drafts/:id` | View | The draft, with any answers a person has given so far, and the pages it was read from. While it is waiting for review, someone with the change level can review it, add another page to it (up to 10) or reject it from here. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published |
+| `/drafts/:id` | View | The draft, with any answers a person has given so far, and the pages it was read from. While it is waiting for review, someone with the change level can review it, add another page to it (up to 10) or reject it from here. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published. Where the validator's AI reader was asked to read the pages, it also says [how the pages were read](#what-the-ai-reader-suggested) |
 | `/drafts/:id/review` | Change | [Reviews a draft](#reviewing-a-draft) that is waiting for review: each question about the scheme, with what the validator found beside it |
 | `/drafts/:id/review/check` | Change | The scheme as it stands, and what is still to be answered. Once nothing is, a button to [approve and publish it](#approving-or-rejecting-a-draft) |
 | `/drafts/:id/reject` | Change | Rejects a draft, with a reason |
@@ -262,6 +262,23 @@ Pages reach the validator only through `server/data/validator`. Ask `services.va
 - "Save for later" and "Save and continue" both keep the answers with the draft, in the validator. The check page then lists what is still to be answered, and shows the scheme as it stands.
 - If the draft has changed since the page was opened, nothing is saved. The page says so and keeps the questions the person changed. The others are shown as the draft has them now, so a new page or someone else's answers are not undone. It lists any saved answer that differs from the person's own.
 - The validator reads the pages again when one is added, and keeps the answers. Save before adding a page, because what is only on the form is lost.
+
+### What the AI reader suggested
+
+The validator has an [AI reader](https://github.com/govuk-business/bus-finding-funding-validator#the-ai-reader): a second reader, beside its code, that suggests an amount, areas and sectors from a page for a person to check. It is switched off unless the validator's `AI_READER` setting says otherwise. While it is off the validator sends nothing about it, and these pages are exactly as they were. The Funding admin has no setting of its own for this.
+
+When the validator sends what its AI reader found (`aiReadings` in a draft):
+
+- **On the draft's page**, "How the pages were read" says that an AI model read the pages as well as the validator's code, and for each page when it was read and what kind of page it was taken to be. If the reading of a page did not happen, it says so. The validator does not yet say why.
+- **Each value it suggested is tagged "Read by AI"**, on the draft's page and beside its question on the review page. It is shown as any other value is: in our own words, such as the sector's name, with the sentence it came from.
+- **Nothing it suggested is filled in or ticked.** The validator never marks a suggestion as clear. The review does not rely on that: `readValue` in `server/checks/review.ts` leaves out a value read only by AI, whatever its mark. So the person gives a value or ticks what the blank means for each of those questions, and the draft cannot be approved until they have.
+- **Where a page says there is no limit**, such as open to all sectors, the page says so with the sentence. That is not an answer either. The person still ticks the box if it is right.
+- **Where a page lists several schemes**, a warning at the top of the draft and of its review says to check each scheme's own page instead.
+- The review page has a line above the questions that says to check each suggestion against the page's own words.
+
+The validator's made-up reader calls no AI model: it is for tests, and for trying these pages. The pages are then worded as they are for an AI model, so that the wording can be tried. A warning at the top of the draft and of its review says that no AI model read the pages, and each suggestion is tagged "Read by AI (made up)".
+
+The words on these pages are a first version, for the team to try and change. They are in `server/views/pages/checks/draft.njk`, `server/views/pages/checks/review.njk` and `server/views/partials/aiWarnings.njk`, and in `server/checks/display.ts`.
 
 ### Approving or rejecting a draft
 

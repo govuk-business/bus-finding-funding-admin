@@ -296,7 +296,7 @@ Uploading a spreadsheet is how schemes get into the service today, because that 
 
 The [funding pipeline design](https://gov-uk.atlassian.net/wiki/spaces/GDSBU/pages/6126501906) has two more parts:
 
-- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It has been on Heroku since 23 December 2026. Where the website has been told where it is, staff ask it for checks and review its drafts here. The answers they give, and what they decide, are kept by the validator with the draft. A draft that is approved is sent to the API
+- the **funding validator** ([FF-226](https://gov-uk.atlassian.net/browse/FF-226)) fetches a funding page, picks out the values for a scheme, and prepares a draft. It has been on Heroku since 23 December 2026. Where the website has been told where it is, staff ask it for checks and review its drafts here. The answers they give, and what they decide, are kept by the validator with the draft. A draft that is approved is sent to the API. Where the validator's AI reader is switched on ([FF-228](https://gov-uk.atlassian.net/browse/FF-228)), what it suggests is shown here, tagged, beside the question it may help with. It is never filled in for the person: see "What the AI reader suggested" in the [README](../README.md#what-the-ai-reader-suggested)
 - the **funding searcher** ([FF-229](https://gov-uk.atlassian.net/browse/FF-229)) reads the lists and directories we know of, and looks for schemes we have not seen. It is still to be built
 
 Neither changes the published schemes itself. The validator keeps what it finds as drafts for review, with the evidence for each value. The Funding admin shows those drafts, a person approves or corrects each one, and the Funding admin sends what they approve to the API, in their name. What the searcher finds will go for review in the same way. So there is still one way to change the published list, and a named person approves every change.
@@ -355,6 +355,7 @@ On the GOV.UK Business platform on AWS, the same image will run on Kubernetes, w
 | Calling the funding validator | `server/data/validator/validatorApi.ts` |
 | How checks and drafts are shown | `server/checks/display.ts` |
 | What a person must answer about a draft, and what is kept | `server/checks/review.ts` |
+| Why a value read by AI is never filled in | `readValue` in `server/checks/review.ts` |
 | Publishing an approved draft, once and only once | `server/checks/publishing.ts` |
 | The questions about a scheme, on the add, change and review pages | `server/views/partials/schemeQuestions.njk` |
 | The pages | `server/routes`, and `server/views/pages` |

@@ -1,0 +1,15 @@
+{#
+  What a person should know before relying on what the validator's AI reader found: that it was the made-up reader, or
+  that a page was found to list several schemes, not one. It uses the page's `draft`, and shows nothing when the AI
+  reader was not asked to read. The words are from an outside page, so they are only ever shown as text
+#}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+{% from "./evidence.njk" import evidence %}
+
+{% if draft.ai.madeUp %}
+  {{ govukWarningText({ text: "No AI model read these pages. The validator is using its made-up reader, so that these pages can be tried. Where this page says AI, it means the made-up reader, and what it suggests is often wrong.", iconFallbackText: "Warning" }) }}
+{% endif %}
+{% if draft.ai.severalSchemes | length %}
+  {{ govukWarningText({ text: "An AI model found that a page of this draft lists several schemes, so it suggested nothing from that page. Check each scheme’s own page instead.", iconFallbackText: "Warning" }) }}
+  {% for page in draft.ai.severalSchemes %}{{ evidence(page) }}{% endfor %}
+{% endif %}

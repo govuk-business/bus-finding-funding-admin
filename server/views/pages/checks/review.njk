@@ -36,10 +36,15 @@
 
   <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
 
+  {% include "../../partials/aiWarnings.njk" %}
+
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
       <p class="govuk-body">What the validator found is beside each question. A value that was clear is filled in already: check it against the page’s own words. Anything unclear is left for you to answer.</p>
       <p class="govuk-body">Some blanks say something once a scheme is published, such as no deadline, or open to every sector. Tick the box for one of those only if it is right.</p>
+      {% if draft.ai.suggested %}
+        <p class="govuk-body">Some of what was found is tagged “{{ draft.ai.tag }}”: an AI model suggested it. None of it is filled in or ticked. Check each one against the page’s own words before you use it.</p>
+      {% endif %}
       {% if review.unclear | length %}
         <h2 class="govuk-heading-s">Unclear, so look at these first</h2>
         <ul class="govuk-list govuk-list--bullet">

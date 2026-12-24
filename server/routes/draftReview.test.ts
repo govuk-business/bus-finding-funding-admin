@@ -1,7 +1,7 @@
 import logger from '../../logger'
 import FakeFundingData from '../data/fundingData/fakeFundingData'
 import FakeValidator from '../data/validator/fakeValidator'
-import type { Draft, DraftItem } from '../data/validator/types'
+import type { AiReading, Draft, DraftItem } from '../data/validator/types'
 import FundingDataError from '../data/fundingData/fundingDataError'
 import ValidatorError from '../data/validator/validatorError'
 import { resetConfig, signedInAs } from './testutils/appSetup'
@@ -776,6 +776,257 @@ describe('rejecting a draft', () => {
       expect(formIn(res.text, reject)).toMatchObject({ version: '8', reason: 'Not a scheme' })
     })
     expect(held().state).toBe('waiting-for-review')
+  })
+})
+
+describe('what the AI reader suggested', () => {
+  const sentence = (text: string) => ({ ...evidence(text), readBy: 'ai' })
+  const suggested = (mark: DraftItem['mark'], ...values: Array<[value: unknown, text: string]>): DraftItem => ({
+    ...item(mark),
+    values: values.map(([value, text]) => ({ value, asRead: null, evidence: [sentence(text)] })),
+  })
+  const reading = (changes: Partial<AiReading> = {}): AiReading => ({
+    address: page,
+    fetchedAt: '2026-12-22T10:01:00Z',
+    outcome: 'read',
+    readAt: '2026-12-22T10:01:30Z',
+    model: 'example-model',
+    pageKind: 'one-scheme',
+    pageKindWords: null,
+    amount: { said: 'given', words: null },
+    areas: { said: 'given', words: null },
+    sectors: { said: 'given', words: null },
+    ...changes,
+  })
+  /** A draft as the validator builds one with its AI reader switched on: what it suggests is never marked clear */
+  const withSuggestions = (changes: Partial<Draft> = {}) =>
+    aDraft({
+      items: {
+        ...aDraft().items,
+        sectors: suggested('for-person-to-decide', [['manufacturing'], 'For <b>makers</b> and manufacturers.']),
+        areas: suggested('unclear', [{ countries: ['Wales'] }, 'For businesses based in Wales.']),
+        amount: suggested('unclear', [{ min: 2000, max: 25000 }, 'Grants of £2,000 to £25,000.']),
+      },
+      aiReadings: [reading()],
+      ...changes,
+    })
+  const questionsIn = (text: string) => {
+    const questions = words(text).split('app-review-question')
+    return (id: string) => questions.find(part => part.includes(`id="${id}"`))!
+  }
+  const GUIDANCE = 'Check each one against the page’s own words before you use it.'
+  const USED = { sectors: ['manufacturing'], countries: ['Wales'], amountMin: '2000', amountMax: '25000' }
+  const OTHERS = {
+    eligibility: 'Based in Wales',
+    blank: ['purposes', 'businessStages', 'legalStructures', 'closesOn'],
+    supportSpeed: '',
+  }
+
+  it('is shown beside its question in our own words, tagged, with the sentence it came from as text only', async () => {
+    const { agent } = await signedInWith(withSuggestions())
+
+    const { text } = await agent.get(review).expect(200)
+    const question = questionsIn(text)
+
+    expect(question('sectors')).toContain('Read by AI')
+    expect(question('sectors')).toContain('Manufacturing')
+    expect(question('sectors')).toContain('“For <b>makers</b> and manufacturers.”')
+    expect(question('countries')).toContain('Read by AI')
+    expect(question('countries')).toContain('Countries: Wales')
+    expect(question('countries')).toContain('“For businesses based in Wales.”')
+    expect(question('amountMin')).toContain('Read by AI')
+    expect(question('amountMin')).toContain('£2,000 to £25,000')
+    expect(question('amountMin')).toContain('“Grants of £2,000 to £25,000.”')
+    expect(question('name')).not.toContain('Read by AI')
+    expect(text).not.toContain('<b>makers')
+    expect(text).toContain('For &lt;b&gt;makers&lt;/b&gt; and manufacturers.')
+  })
+
+  it('has a line of guidance above the first of them', async () => {
+    const { agent } = await signedInWith(withSuggestions())
+
+    const text = words((await agent.get(review).expect(200)).text)
+
+    expect(text).toContain('an AI model suggested it. None of it is filled in or ticked.')
+    expect(text.indexOf(GUIDANCE)).toBeGreaterThan(0)
+    expect(text.indexOf(GUIDANCE)).toBeLessThan(text.indexOf('govuk-tag--purple'))
+  })
+
+  it('is never filled in or ticked', async () => {
+    const { agent } = await signedInWith(withSuggestions())
+
+    const form = formIn((await agent.get(review).expect(200)).text, review)
+
+    expect(form).toMatchObject({ amountMin: '', amountMax: '' })
+    expect(form).not.toHaveProperty('sectors')
+    expect(form).not.toHaveProperty('countries')
+    expect(form).not.toHaveProperty('blank')
+  })
+
+  it('does not let the draft be approved until a person has answered each of its questions', async () => {
+    const { agent, send, fundingData, held } = await signedInWith(withSuggestions())
+    await send({ ...OTHERS, next: 'check' })
+    const { _csrf } = formIn((await agent.get(review)).text, review)
+    const press = () =>
+      agent
+        .post(approve)
+        .type('form')
+        .send({ _csrf, version: String(held().version) })
+
+    const refused = await press()
+
+    expect(refused.status).toBe(400)
+    const waiting = words(refused.text)
+    expect(waiting).toContain('Still to be answered (4)')
+    expect(waiting).toContain('Sectors: give a value, or tick “Open to every sector”')
+    expect(waiting).toContain('Areas: give a value, or tick “The whole of the UK”')
+    expect(waiting).toContain('Smallest amount: give a value, or tick “No smallest amount”')
+    expect(waiting).toContain('Largest amount: give a value, or tick “No largest amount”')
+    expect(waiting).not.toContain('Approve and publish')
+    expect((await fundingData.listSchemeOrigins({ kind: 'validator' })).schemes).toEqual([])
+    expect(held().state).toBe('waiting-for-review')
+
+    await send({ ...OTHERS, ...USED, next: 'check' })
+    const approved = await press()
+
+    expect(approved.status).toBe(303)
+    const { scheme } = (await fundingData.getScheme(schemeId))!
+    expect(scheme).toMatchObject({
+      sectors: ['manufacturing'],
+      areas: { countries: ['Wales'] },
+      amount: { min: 2000, max: 25000 },
+    })
+  })
+
+  it('can be set aside by confirming each blank', async () => {
+    const { agent, send, fundingData, held } = await signedInWith(withSuggestions())
+    const blank = [...OTHERS.blank, 'sectors', 'areas', 'amountMin', 'amountMax']
+    await send({ ...OTHERS, blank, next: 'check' })
+    const { _csrf } = formIn((await agent.get(review)).text, review)
+
+    await agent
+      .post(approve)
+      .type('form')
+      .send({ _csrf, version: String(held().version) })
+      .expect(303)
+
+    const { scheme } = (await fundingData.getScheme(schemeId))!
+    expect(scheme.sectors ?? null).toBeNull()
+    expect(scheme.areas ?? null).toBeNull()
+    expect(scheme.amount ?? null).toBeNull()
+  })
+
+  it('says where a page says there is no limit, with its sentence, and still asks the question', async () => {
+    const noLimit = withSuggestions({
+      items: { ...aDraft().items, amount: item('page-does-not-say') },
+      aiReadings: [
+        reading({
+          amount: { said: 'not-said', words: null },
+          areas: { said: 'no-limit', words: 'Open to businesses anywhere in the UK.' },
+          sectors: { said: 'no-limit', words: 'Businesses in <i>any</i> sector can apply.' },
+        }),
+      ],
+    })
+    const { agent, send, held } = await signedInWith(noLimit)
+
+    const { text } = await agent.get(review).expect(200)
+    const question = questionsIn(text)
+
+    expect(question('sectors')).toContain('Read by AI')
+    expect(question('sectors')).toContain('The page says it is open to all sectors')
+    expect(question('sectors')).toContain('“Businesses in <i>any</i> sector can apply.”')
+    expect(question('countries')).toContain('The page says it covers the whole of the UK')
+    expect(question('countries')).toContain('“Open to businesses anywhere in the UK.”')
+    expect(question('amountMin')).not.toContain('Read by AI')
+    expect(text).not.toContain('<i>any')
+    expect(words(text)).toContain(GUIDANCE)
+    expect(formIn(text, review)).not.toHaveProperty('blank')
+
+    await send({ ...OTHERS, blank: [...OTHERS.blank, 'amountMin', 'amountMax'], next: 'check' })
+    const { _csrf } = formIn((await agent.get(review)).text, review)
+    const refused = await agent
+      .post(approve)
+      .type('form')
+      .send({ _csrf, version: String(held().version) })
+
+    expect(refused.status).toBe(400)
+    expect(words(refused.text)).toContain('Still to be answered (2)')
+    expect(words(refused.text)).toContain('Sectors: give a value, or tick “Open to every sector”')
+    expect(words(refused.text)).toContain('Areas: give a value, or tick “The whole of the UK”')
+  })
+
+  it('says at the top when a page lists several schemes', async () => {
+    const several = withSuggestions({
+      items: aDraft().items,
+      aiReadings: [
+        reading({
+          pageKind: 'several-schemes',
+          pageKindWords: 'We run <b>five</b> grant schemes.',
+          amount: null,
+          areas: null,
+          sectors: null,
+        }),
+      ],
+    })
+    const { agent } = await signedInWith(several)
+
+    const text = words((await agent.get(review).expect(200)).text)
+
+    const warning = 'An AI model found that a page of this draft lists several schemes'
+    expect(text).toContain(`${warning}, so it suggested nothing from that page. Check each scheme’s own page instead.`)
+    expect(text).toContain('“We run <b>five</b> grant schemes.”')
+    expect(text.indexOf(warning)).toBeLessThan(text.indexOf('<form method="post" action="/drafts/'))
+    expect(text).not.toContain(GUIDANCE)
+  })
+
+  it('is tagged as made up, with a warning at the top, when the validator is using its made-up reader', async () => {
+    const { agent } = await signedInWith(withSuggestions({ aiReadings: [reading({ model: 'made-up' })] }))
+
+    const text = words((await agent.get(review).expect(200)).text)
+
+    const warning = 'No AI model read these pages. The validator is using its made-up reader'
+    expect(text).toContain(warning)
+    expect(text.indexOf(warning)).toBeLessThan(text.indexOf(GUIDANCE))
+    expect(text.split('govuk-tag--purple')).toHaveLength(4)
+    expect(text.split('Read by AI (made up) </strong>')).toHaveLength(4)
+    expect(text).not.toContain('Read by AI </strong>')
+  })
+
+  it('has no warning that the reader is made up when an AI model read the pages', async () => {
+    const { agent } = await signedInWith(withSuggestions())
+
+    const text = words((await agent.get(review).expect(200)).text)
+
+    expect(text).not.toContain('made-up reader')
+    expect(text).not.toContain('(made up)')
+    expect(text.split('Read by AI </strong>')).toHaveLength(4)
+  })
+
+  it.each([undefined, []])('leaves the page as it was when the validator has no AI reading: %j', async aiReadings => {
+    const { agent } = await signedInWith(aDraft({ aiReadings }))
+
+    const { text } = await agent.get(review).expect(200)
+
+    expect(text).not.toMatch(/Read by AI|AI model|made-up reader|govuk-tag--purple|several schemes/)
+  })
+
+  it('is shown to someone who can only view, on the draft’s page, and they cannot answer', async () => {
+    const { agent, validator } = await signedInWith(withSuggestions(), 'view')
+
+    const text = words((await agent.get(`/drafts/${draftId}`).expect(200)).text)
+
+    expect(text).toContain('Read by AI')
+    expect(text).toContain('Manufacturing')
+    expect(text).toContain('“For <b>makers</b> and manufacturers.”')
+    expect(text).not.toContain(`href="${review}"`)
+    await agent.get(review).expect(403)
+    const { _csrf } = formIn((await agent.get('/')).text, '/sign-out')
+    await agent
+      .post(review)
+      .type('form')
+      .send({ _csrf, version: '3', ...USED })
+      .expect(403)
+    expect(validator.drafts.get(draftId)!.items.sectors.answered).toBe(false)
   })
 })
 

@@ -5,6 +5,7 @@
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "../../partials/evidence.njk" import evidence %}
 {% from "../../partials/lines.njk" import lines %}
 
@@ -50,6 +51,8 @@
         {{ govukInsetText({ text: "This is what the funding validator read. It has not been checked by a person, and nothing here is published." }) }}
       {% endif %}
 
+      {% include "../../partials/aiWarnings.njk" %}
+
       {% if draft.waiting and user.level == "change" %}
         <div class="govuk-button-group">
           {{ govukButton({ text: "Carry on with the review" if draft.answered else "Review this draft", href: "/drafts/" + (draft.id | urlencode) + "/review" }) }}
@@ -80,6 +83,24 @@
         <p class="govuk-body">{% if draft.fullAt %}No more pages can be added: a draft can have at most {{ draft.fullAt }}.{% else %}If more details of this scheme are on another page, <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/pages/new">add that page to the draft</a>.{% endif %} A page about a different scheme needs <a class="govuk-link" href="/checks/new">a check of its own</a>.</p>
       {% endif %}
 
+      {% if draft.ai %}
+        <h2 class="govuk-heading-m">How the pages were read</h2>
+        {% if draft.ai.anyRead %}
+          <p class="govuk-body">The validator’s code read the pages, and so did an AI model. The AI model only suggests. What it suggested is tagged “{{ draft.ai.tag }}” below, with the sentence it came from. Everything else was read by the validator’s code.</p>
+          <p class="govuk-body">Nothing that is tagged is filled in when the draft is reviewed. A person answers each of those questions.</p>
+        {% else %}
+          <p class="govuk-body">The validator’s code read the pages. Its AI reader was asked to read them as well, but the reading did not happen, so everything below was read by the validator’s code.</p>
+        {% endif %}
+        <ul class="govuk-list govuk-list--bullet">
+          {% for reading in draft.ai.readings %}
+            <li class="app-break-anywhere">
+              {% if reading.link %}<a class="govuk-link" href="{{ reading.link }}" rel="noreferrer noopener">{{ reading.address }}</a>{% else %}{{ reading.address }}{% endif %}:
+              {% if reading.kind %}read on {{ reading.readAt }}, as {{ reading.kind }}{% else %}the reading did not happen when it was tried on {{ reading.readAt }}, so nothing was suggested from this page. The validator does not say why{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
       {% include "../../partials/rejectedBefore.njk" %}
       {% include "../../partials/likelyMatches.njk" %}
 
@@ -105,6 +126,7 @@
                       </th>
                     {% endif %}
                     <td class="govuk-table__cell app-break-anywhere">
+                      {% if value.aiTag %}<p class="govuk-body-s govuk-!-margin-bottom-2">{{ govukTag({ text: value.aiTag, classes: "govuk-tag--purple" }) }}</p>{% endif %}
                       {% if value.lines | length %}{{ lines(value.lines) }}{% else %}Does not fit{% endif %}
                       {% if value.asRead %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">The site’s words: {{ value.asRead }}</p>{% endif %}
                     </td>

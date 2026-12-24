@@ -2,7 +2,8 @@
   Every question about a scheme, for the pages that add one, change one and review a draft. Include it inside a form.
   It uses the page's own values: see formPage in server/routes/schemeForm.ts. `adding` or `review` offers the ID, the
   type and the details for every type. `review` also shows what the funding validator found beside each question, and a
-  box to tick for a blank that is meant: see reviewPage in server/routes/draftReview.ts
+  box to tick for a blank that is meant: see showReview in server/routes/draftReview.ts. What its AI reader suggested
+  is tagged there, and is never filled in or ticked: see server/checks/review.ts
 #}
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
 {% from "govuk/components/date-input/macro.njk" import govukDateInput %}
@@ -33,6 +34,7 @@
   {% if item.unclear %}<p class="govuk-body govuk-!-margin-bottom-2">{{ govukTag({ text: "Unclear", classes: "govuk-tag--yellow" }) }}</p>{% endif %}
   {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-bottom-2">{{ problem }}</p>{% endfor %}
   {% for value in item.values %}
+    {% if value.aiTag %}<p class="govuk-body-s govuk-!-margin-bottom-1">{{ govukTag({ text: value.aiTag, classes: "govuk-tag--purple" }) }}</p>{% endif %}
     <p class="govuk-body-s govuk-!-margin-bottom-1 govuk-!-font-weight-bold app-break-anywhere">{% if value.lines | length %}{{ lines(value.lines) }}{% elif value.asRead %}{{ value.asRead }}{% else %}Does not fit{% endif %}</p>
     {% if (value.lines | length) and value.asRead %}<p class="govuk-body-s govuk-!-margin-bottom-1 app-break-anywhere">The site’s words: {{ value.asRead }}</p>{% endif %}
     {% for one in value.evidence %}{{ evidence(one, true) }}{% endfor %}

@@ -18,7 +18,7 @@ import {
   type FormValues,
 } from '../schemes/form'
 import { LABELS } from '../schemes/display'
-import { answerShown } from './display'
+import { answerShown, suggestedByAi } from './display'
 
 /**
  * A person's review of a draft, on the same form that adds a scheme. A value the validator read clearly is filled in,
@@ -28,6 +28,9 @@ import { answerShown } from './display'
  * In a published scheme some blanks say something: no closing date is no deadline, and no sectors is open to all. So
  * those are never assumed. The person gives a value, or ticks what the blank means. The same goes for anything the
  * validator marked unclear, which is never filled in: what the pages say is shown beside the question.
+ *
+ * What the validator's AI reader suggests is only ever shown beside the question. The validator never marks it clear,
+ * and this never fills it in whatever its mark, so a draft cannot be approved until a person has answered for it.
  */
 
 /** The blanks that say something in a published scheme, by the name of their tick box, with what each says */
@@ -57,9 +60,9 @@ const ENDS = [
 const isEmpty = (value: unknown) =>
   value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)
 
-/** The value read from the pages, or null unless it is clear */
+/** The value the validator's code read from the pages, or null unless it is clear. Never what its AI reader suggested */
 const readValue = (item: DraftItem | undefined): unknown =>
-  item?.mark === 'clear' ? (item.values[0]?.value ?? null) : null
+  item?.mark === 'clear' ? (item.values.find(found => !suggestedByAi(found))?.value ?? null) : null
 
 /** The day in the UK, as the API writes a date */
 const dayInUk = (time: Date) => time.toLocaleDateString('en-CA', { timeZone: 'Europe/London' })

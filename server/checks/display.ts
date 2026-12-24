@@ -1,5 +1,5 @@
 import type { Lists } from '../data/fundingData/types'
-import type { Check, Draft, DraftItem, Evidence, Mark } from '../data/validator/types'
+import type { AiReading, Check, Draft, DraftItem, Evidence, FoundValue, Mark } from '../data/validator/types'
 import { dateTimeShown, LABELS, ORDER, shown } from '../schemes/display'
 import isSecureAddress from './addresses'
 
@@ -137,6 +137,11 @@ export interface ValueShown {
   /** The site's own words, where they differ from what is shown */
   asRead?: string
   evidence: EvidenceShown[]
+  /**
+   * How it is tagged if the validator's AI reader suggested it, and not set for what code read. A suggestion is never
+   * filled in for the person: see review.ts
+   */
+  aiTag?: string
 }
 
 export interface ItemShown {
@@ -163,6 +168,54 @@ export interface MarkGroup {
 
 const labelOf = (name: string) => LABELS[name] ?? name
 
+/** What the validator puts in a value's evidence when its AI reader read it */
+const READ_BY_AI = 'ai'
+
+/** The model the validator names for its made-up reader. It calls no model, and is for trying these pages out */
+const MADE_UP = 'made-up'
+
+/** If the made-up reader read any page of a draft, nothing on the draft is passed off as read by an AI model */
+const isMadeUp = (readings: AiReading[]) => readings.some(reading => reading.model === MADE_UP)
+
+/** Whether the validator's AI reader suggested a value, and its code did not read it */
+export const suggestedByAi = (found: FoundValue) =>
+  found.evidence.length > 0 && found.evidence.every(evidence => evidence.readBy === READ_BY_AI)
+
+/** The tag on what the AI reader suggested. The pages are worded for an AI model, so the made-up reader's tag says so */
+const aiTagFor = (readings: AiReading[]) => (isMadeUp(readings) ? 'Read by AI (made up)' : 'Read by AI')
+
+/** What the AI reader took a page to be */
+const PAGE_KINDS: Record<string, string> = {
+  'one-scheme': 'a page about one scheme',
+  'several-schemes': 'a page that lists several schemes',
+  'not-funding': 'a page that is not about funding',
+}
+
+/**
+ * Where the AI reader found that a page says there is no limit, as a line to show with the page's sentence. It is not
+ * a value, and the person still answers: in a published scheme a blank for either of these says exactly this.
+ *
+ * Only for sectors and areas. The validator never says it of an amount: it takes that as not said
+ */
+function noLimitShown(name: string, readings: AiReading[]): ValueShown[] {
+  const said = (reading: AiReading) => {
+    if (name === 'sectors') return { item: reading.sectors, text: 'The page says it is open to all sectors' }
+    if (name === 'areas') return { item: reading.areas, text: 'The page says it covers the whole of the UK' }
+    return undefined
+  }
+  return readings.flatMap(reading => {
+    const found = said(reading)
+    if (reading.outcome !== 'read' || found?.item?.said !== 'no-limit' || !found.item.words?.trim()) return []
+    const evidence = {
+      address: reading.address,
+      text: found.item.words,
+      readBy: READ_BY_AI,
+      fetchedAt: reading.fetchedAt,
+    }
+    return [{ lines: [found.text], evidence: [evidenceShown(evidence)], aiTag: aiTagFor(readings) }]
+  })
+}
+
 /** Values that are not one of the scheme's usual properties are shown as the API holds them */
 function linesFor(name: string, value: unknown, lists: Lists): string[] {
   if (value === null || value === undefined) return []
@@ -187,18 +240,21 @@ export function answerShown(name: string, answer: unknown, lists: Lists): string
   return lines.length ? lines : shown(name, null, lists)
 }
 
-function itemShown(name: string, item: DraftItem, lists: Lists): ItemShown {
+function itemShown(name: string, item: DraftItem, lists: Lists, readings: AiReading[]): ItemShown {
+  const values = item.values.map(found => {
+    const lines = linesFor(name, found.value, lists)
+    return {
+      lines,
+      asRead: found.asRead && !lines.includes(found.asRead) ? found.asRead : undefined,
+      evidence: found.evidence.map(evidenceShown),
+      aiTag: suggestedByAi(found) ? aiTagFor(readings) : undefined,
+    }
+  })
   return {
     name,
     label: labelOf(name),
-    values: item.values.map(found => {
-      const lines = linesFor(name, found.value, lists)
-      return {
-        lines,
-        asRead: found.asRead && !lines.includes(found.asRead) ? found.asRead : undefined,
-        evidence: found.evidence.map(evidenceShown),
-      }
-    }),
+    // A clear value stands by itself. What the AI reader said about it is then not shown
+    values: item.mark === 'clear' ? values : [...values, ...noLimitShown(name, readings)],
     problems: item.problems,
     answer: item.answered ? answerShown(name, item.correction, lists) : undefined,
   }
@@ -210,7 +266,7 @@ export function foundShown(draft: Draft, lists: Lists): Record<string, FoundShow
     Object.entries(draft.items).map(([name, item]) => [
       name,
       {
-        ...itemShown(name, item, lists),
+        ...itemShown(name, item, lists, draft.aiReadings ?? []),
         unclear: item.mark === 'unclear',
         parts: draft.parts
           .filter(part => part.mayAnswer.includes(name))
@@ -241,6 +297,8 @@ export interface DraftShown {
   builtAt: string
   suggestedId?: string
   pages: Array<{ address: string; link?: string; fetchedAt: string; checkId: string }>
+  /** What came of the validator's AI reader reading the pages. Not set if it was not asked to read any */
+  ai?: AiShown
   /** The most pages it can have, only if it has that many, so that no more can be added */
   fullAt?: number
   missing: string[]
@@ -255,6 +313,60 @@ export interface DraftShown {
   }
 }
 
+/** What came of the validator's AI reader reading a draft's pages */
+export interface AiShown {
+  /** The tag on what it suggested */
+  tag: string
+  /** Whether it was the validator's made-up reader, which uses no AI model. The page then warns of it at the top */
+  madeUp: boolean
+  /** Whether it read any of the pages. If not, the page must not say that it did */
+  anyRead: boolean
+  /** Whether anything on the page is tagged, so that the review can say how to treat it */
+  suggested: boolean
+  /** Each page it was asked to read, and what came of it. `kind` is what it took the page to be, if it read it */
+  readings: Array<{ address: string; link?: string; readAt: string; kind?: string }>
+  /** The pages it took to list several schemes, each with the words that show it, if it gave any */
+  severalSchemes: EvidenceShown[]
+}
+
+function aiShown(readings: AiReading[], groups: MarkGroup[]): AiShown | undefined {
+  if (!readings.length) return undefined
+  const wasRead = (reading: AiReading) => reading.outcome === 'read'
+  return {
+    tag: aiTagFor(readings),
+    madeUp: isMadeUp(readings),
+    anyRead: readings.some(wasRead),
+    suggested: groups.some(group => group.items.some(item => item.values.some(value => value.aiTag))),
+    readings: readings.map(reading => ({
+      address: reading.address,
+      link: isSecureAddress(reading.address) ? reading.address : undefined,
+      readAt: dateTimeShown(reading.readAt),
+      kind: wasRead(reading)
+        ? (PAGE_KINDS[reading.pageKind ?? ''] ?? 'a page of a kind this website does not know')
+        : undefined,
+    })),
+    severalSchemes: readings
+      .filter(reading => wasRead(reading) && reading.pageKind === 'several-schemes')
+      .map(reading =>
+        evidenceShown({
+          address: reading.address,
+          text: reading.pageKindWords ?? null,
+          readBy: READ_BY_AI,
+          fetchedAt: reading.fetchedAt,
+        }),
+      ),
+  }
+}
+
+/**
+ * What is said under a mark's heading. The validator's mark is what its code found. So where its code found nothing and
+ * the AI reader says the page gives no limit, that is said too, and the heading does not contradict it
+ */
+const aboutShown = (mark: Mark, about: string, items: ItemShown[]) =>
+  mark === 'page-does-not-say' && items.some(item => item.values.length > 0)
+    ? 'The validator’s code found nothing for these. Anything shown here is tagged with what found it, for you to check.'
+    : about
+
 /** The name of a draft's scheme, as a person gave it or as it was found */
 export function draftName(draft: Draft): string | undefined {
   const read = draft.items.name?.values.find(found => typeof found.value === 'string')?.value as string | undefined
@@ -266,6 +378,23 @@ export function draftName(draft: Draft): string | undefined {
 export function draftShown(draft: Draft, lists: Lists): DraftShown {
   const place = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length)
   const names = Object.keys(draft.items).sort((a, b) => place(a) - place(b) || a.localeCompare(b))
+  const readings = draft.aiReadings ?? []
+  const itemsWith = (has: (mark: Mark) => boolean) =>
+    names
+      .filter(itemName => has(draft.items[itemName].mark))
+      .map(itemName => itemShown(itemName, draft.items[itemName], lists, readings))
+  const groups = [
+    ...MARKS.map(({ mark, heading, about }) => {
+      const items = itemsWith(one => one === mark)
+      return { heading, about: aboutShown(mark, about, items), items }
+    }),
+    // A mark the website does not know yet, so that nothing the validator found is left off the page
+    {
+      heading: 'Other',
+      about: 'The validator marked these in a way this page does not know yet.',
+      items: itemsWith(one => !MARKS.some(({ mark }) => one === mark)),
+    },
+  ].filter(group => group.items.length > 0)
   return {
     id: draft.id,
     name: draftName(draft),
@@ -296,25 +425,10 @@ export function draftShown(draft: Draft, lists: Lists): DraftShown {
       fetchedAt: dateTimeShown(page.fetchedAt),
       checkId: page.checkId,
     })),
+    ai: aiShown(readings, groups),
     fullAt: draft.pages.length >= MOST_PAGES ? MOST_PAGES : undefined,
     missing: draft.missing.map(labelOf),
-    groups: [
-      ...MARKS.map(({ mark, heading, about }) => ({
-        heading,
-        about,
-        items: names
-          .filter(itemName => draft.items[itemName].mark === mark)
-          .map(itemName => itemShown(itemName, draft.items[itemName], lists)),
-      })),
-      // A mark the website does not know yet, so that nothing the validator found is left off the page
-      {
-        heading: 'Other',
-        about: 'The validator marked these in a way this page does not know yet.',
-        items: names
-          .filter(itemName => !MARKS.some(({ mark }) => draft.items[itemName].mark === mark))
-          .map(itemName => itemShown(itemName, draft.items[itemName], lists)),
-      },
-    ].filter(group => group.items.length > 0),
+    groups,
     parts: draft.parts.map(part => ({
       heading: part.heading,
       mayAnswer: part.mayAnswer.map(labelOf),

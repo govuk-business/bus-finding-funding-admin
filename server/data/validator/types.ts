@@ -33,7 +33,7 @@ export interface Evidence {
   address: string
   /** The words on the page. Plain text from an outside site: never shown as part of the page's own markup */
   text: string | null
-  /** What read it, such as "code" */
+  /** What read it: "code", or "ai" for what the validator's AI reader suggests. That is never the value of a clear data item */
   readBy: string
   fetchedAt: string
 }
@@ -73,6 +73,39 @@ export interface DraftPart {
   evidence: Evidence
 }
 
+/** What the validator's AI reader says of one data item on a page */
+export interface AiItem {
+  /**
+   * `given`: what it suggests is among the data item's values. `no-limit`: the page says there is none, such as the
+   * whole of the UK or any sector. `not-said`: the page does not say, or what it said did not pass the validator's checks
+   */
+  said: string
+  /** The sentence that says there is no limit. Plain text from an outside site. Only for `no-limit` */
+  words?: string | null
+}
+
+/**
+ * What came of the validator's AI reader reading one page of a draft. It is a second reader, beside the code, and only
+ * suggests. The validator's README says what it checks before anything reaches a draft
+ */
+export interface AiReading {
+  address: string
+  fetchedAt: string
+  /** `read`, or `failed` if the reading did not happen. The draft is then built from what code read alone */
+  outcome: string
+  /** When it was asked */
+  readAt: string
+  /** What read the page. `made-up` is the validator's made-up reader, which calls no model. Null if it was not read */
+  model?: string | null
+  /** `one-scheme`, `several-schemes` or `not-funding`. Only a page about one scheme gives values. Null if it was not read */
+  pageKind?: string | null
+  /** The words of the page that show what kind it is, if it gave any. Plain text from an outside site */
+  pageKindWords?: string | null
+  amount?: AiItem | null
+  areas?: AiItem | null
+  sectors?: AiItem | null
+}
+
 /** `being-published` is approved, and the funding data API is not yet known to have the scheme */
 export type DraftState = 'waiting-for-review' | 'being-published' | 'approved' | 'rejected'
 
@@ -110,6 +143,8 @@ export interface Draft {
   suggestedId: string | null
   /** The data items a scheme must have before it can be published, and that have no value yet */
   missing: string[]
+  /** One for each page the AI reader was asked to read. Left out while the AI reader is switched off */
+  aiReadings?: AiReading[]
   /** Null once a person has decided. Left out by a validator from before they were added */
   likelyMatches?: LikelyMatches | null
   /** The latest first. Null once a person has decided */

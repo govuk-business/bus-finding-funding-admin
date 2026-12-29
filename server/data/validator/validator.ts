@@ -44,4 +44,14 @@ export interface Validator {
   draftNotPublished(id: string, version: number): Promise<void>
   /** Records that the person with this staff reference has rejected a draft, and why. Fails as saveAnswers does */
   rejectDraft(id: string, version: number, reason: string, decidedBy: string): Promise<void>
+  /**
+   * Deletes a check whose page could not be read. It cannot be undone. Says whether this deleted it: false if it was
+   * already gone. Fails with `not-allowed` if the check has not ended or its page was read
+   */
+  deleteCheck(id: string): Promise<boolean>
+  /**
+   * Deletes a draft, with its checks and the copies of its pages. It cannot be undone. Says whether this deleted it, as
+   * deleteCheck does. Fails with `not-allowed` if it has been approved, or a page is still being checked for it
+   */
+  deleteDraft(id: string): Promise<boolean>
 }

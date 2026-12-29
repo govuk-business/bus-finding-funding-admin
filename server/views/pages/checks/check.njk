@@ -43,6 +43,9 @@
         {% if check.underWay %}
           <p class="govuk-body">This page does not update by itself. Refresh it to see how the check is getting on.</p>
         {% endif %}
+        {% if check.couldNotBeChecked and user.level == "change" %}
+          <p class="govuk-body"><a class="govuk-link" href="{{ check.deleteAddress }}">Delete this check</a></p>
+        {% endif %}
       {% endif %}
     </div>
   </div>

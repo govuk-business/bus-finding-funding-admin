@@ -58,7 +58,10 @@
           {{ govukButton({ text: "Carry on with the review" if draft.answered else "Review this draft", href: "/drafts/" + (draft.id | urlencode) + "/review" }) }}
           {% if not draft.fullAt %}{{ govukButton({ text: "Add another page", href: "/drafts/" + (draft.id | urlencode) + "/pages/new", classes: "govuk-button--secondary" }) }}{% endif %}
           <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/reject">Reject this draft</a>
+          <a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/delete">Delete this draft</a>
         </div>
+      {% elif draft.canDelete and user.level == "change" %}
+        <p class="govuk-body"><a class="govuk-link" href="/drafts/{{ draft.id | urlencode }}/delete">Delete this draft</a></p>
       {% endif %}
 
       {% set aboutRows = [

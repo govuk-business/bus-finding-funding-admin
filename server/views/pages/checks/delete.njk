@@ -1,0 +1,47 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+
+{% set heading = "Delete the draft: " + (draft.name if draft.name else "no name found") if draft else "Delete this check" %}
+{% set pageTitle = heading %}
+{% set address = "/drafts/" + (draft.id | urlencode) if draft else "/checks/" + (check.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Checks of funding pages", href: "/checks" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if problem %}
+        {{ govukNotificationBanner({ text: "It has not been deleted: " + problem, role: "alert" }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+      {% if draft %}
+        <p class="govuk-body">This deletes the draft, every check for it in the list, any answers given so far, and what was kept of the pages it was read from:</p>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for page in draft.pages %}
+            <li class="app-break-anywhere">{{ page.address }}</li>
+          {% endfor %}
+        </ul>
+        {% if draft.rejected %}
+          <p class="govuk-body">The reason it was rejected is deleted too, so it will not be shown with a later draft from any of these pages.</p>
+        {% endif %}
+      {% else %}
+        <p class="govuk-body">The page could not be checked:</p>
+        <p class="govuk-body app-break-anywhere">{{ check.address }}</p>
+      {% endif %}
+      <p class="govuk-body">It cannot be undone. No published scheme changes, and you can ask for {{ "any of these pages" if draft else "the page" }} to be checked again.</p>
+
+      <form method="post" action="{{ address }}/delete" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        {{ govukButton({ text: "Delete the draft" if draft else "Delete the check", classes: "govuk-button--warning", preventDoubleClick: true }) }}
+      </form>
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}">Cancel</a></p>
+    </div>
+  </div>
+{% endblock %}

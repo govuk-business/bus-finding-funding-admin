@@ -98,11 +98,41 @@ export default class FakeValidator implements Validator {
     this.decide(draft, 'reject', 'rejected', { decidedBy, decidedAt: '2026-12-23T10:00:00Z', reason })
   }
 
+  async deleteCheck(id: string): Promise<boolean> {
+    this.failIfAsked()
+    const check = this.checks.find(one => one.id === id)
+    if (check && check.state !== 'could-not-be-checked') {
+      const detail = 'Only a check whose page could not be read can be deleted'
+      throw new ValidatorError('not-allowed', 'The funding validator returned 409', detail)
+    }
+    this.removeChecks(one => one.id === id)
+    return check !== undefined
+  }
+
+  async deleteDraft(id: string): Promise<boolean> {
+    this.failIfAsked()
+    if (['being-published', 'approved'].includes(this.drafts.get(id)?.state ?? '')) {
+      const detail = 'A draft that has been approved cannot be deleted'
+      throw new ValidatorError('not-allowed', 'The funding validator returned 409', detail)
+    }
+    if (this.checks.some(check => check.draftId === id && ['waiting', 'being-checked'].includes(check.state))) {
+      const detail = 'A page is still being checked for the draft'
+      throw new ValidatorError('not-allowed', 'The funding validator returned 409', detail)
+    }
+    this.removeChecks(check => check.draftId === id)
+    return this.drafts.delete(id)
+  }
+
+  private removeChecks(gone: (check: Check) => boolean) {
+    const kept = this.checks.filter(check => !gone(check))
+    this.checks.splice(0, this.checks.length, ...kept)
+  }
+
   private draftToChange(id: string, state: Draft['state'], version: number): Draft {
     this.failIfAsked()
     const draft = this.drafts.get(id)
     if (!draft) {
-      throw new ValidatorError('unexpected', 'The funding validator returned 404')
+      throw new ValidatorError('not-found', 'The funding validator returned 404')
     }
     if (draft.state !== state || draft.version !== version) {
       throw new ValidatorError('changed', 'The funding validator returned 409')

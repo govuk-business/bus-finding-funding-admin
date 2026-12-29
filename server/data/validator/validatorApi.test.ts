@@ -24,7 +24,8 @@ function validatorAnswering(status: number, body: unknown = {}, headers: Record<
   const fetchFn = jest.fn(async (url: string, init: RequestInit) => {
     sent.push({ url, init })
     const text = typeof body === 'string' ? body : JSON.stringify(body)
-    return new Response(text, { status, headers })
+    // A 204 may not have a body, not even an empty one
+    return new Response(status === 204 ? null : text, { status, headers })
   })
   return { fetchFn: fetchFn as unknown as typeof fetch, sent }
 }
@@ -227,6 +228,28 @@ describe('the funding validator', () => {
       expect(message).not.toContain(token)
       expect(message).not.toContain(checkId)
       expect(message).not.toContain('example.org')
+    })
+  })
+
+  it.each([
+    ['check', (validator: ValidatorApi) => validator.deleteCheck(checkId), `/v1/checks/${checkId}`],
+    ['draft', (validator: ValidatorApi) => validator.deleteDraft(checkId), `/v1/drafts/${checkId}`],
+  ])('deletes a %s, says why it would not, and does not mind if it is already gone', async (_what, remove, path) => {
+    const done = validatorAnswering(204)
+    expect(await remove(validatorWith(done.fetchFn))).toBe(true)
+    expect(done.sent[0]!.url).toBe(`https://validator.test${path}`)
+    expect(done.sent[0]!.init).toMatchObject({ method: 'DELETE', body: undefined })
+
+    expect(await remove(validatorWith(validatorAnswering(404).fetchFn))).toBe(false)
+
+    // A validator from before there was deleting. It must not look as if it was done
+    const older = validatorAnswering(405)
+    expect(await failure(remove(validatorWith(older.fetchFn)))).toMatchObject({ kind: 'unexpected' })
+
+    const refused = validatorAnswering(409, { status: 409, detail: 'A page is still being checked for the draft' })
+    expect(await failure(remove(validatorWith(refused.fetchFn)))).toMatchObject({
+      kind: 'not-allowed',
+      detail: 'A page is still being checked for the draft',
     })
   })
 })

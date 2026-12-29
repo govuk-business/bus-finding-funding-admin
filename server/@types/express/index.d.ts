@@ -33,6 +33,8 @@ declare module 'express-session' {
     }
     /** The scheme whose change was just saved, for its page to say so once */
     schemeSaved?: string
+    /** What the person has just deleted from the checks, to be said once on the list */
+    justDeleted?: 'check' | 'draft'
     /** The scheme that was just added, for its page to say so once */
     schemeAdded?: string
     /** The draft whose answers were just saved, for its review page to say so once */

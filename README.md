@@ -239,6 +239,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 | Page | Level | What it does |
 | ---- | ----- | ------------ |
 | `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when. Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
+| `/checks/:id/delete`, `/drafts/:id/delete` | Change | Asks before [deleting](#deleting-a-check-or-a-draft) a check or a draft. The list links to it |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read. For a page asked for as an addition to a draft, it links to that draft from the start |
 | `/drafts/:id` | View | The draft, with any answers a person has given so far, and the pages it was read from. While it is waiting for review, someone with the change level can review it, add another page to it (up to 10) or reject it from here. First, schemes that may be the same: on the published list and among the other drafts not published yet, with why, as the validator finds them. Then each data item with its values and the text each came from, grouped as unclear, for a person to decide, not given by the pages, and clear. Then the parts of the pages to read, and what is still needed before it could be published. Where the validator's AI reader was asked to read the pages, it also says [how the pages were read](#what-the-ai-reader-suggested) |
@@ -252,7 +253,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 - The validator limits how many checks one person can ask for in an hour. The page says how long to wait.
 - If the validator cannot be reached, these pages say to try again later. Nothing else is affected.
 
-Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for or a draft is approved or rejected, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take what was sent: `detail` says why), `changed` (the draft has changed or been decided, so nothing was saved), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
+Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for or a draft is approved or rejected, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take what was sent: `detail` says why), `changed` (the draft has changed or been decided, so nothing was saved), `not-found` (there is no such check or draft), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
 
 ### Reviewing a draft
 
@@ -297,6 +298,14 @@ A person approves a draft on its check page, once every question that needs an a
 One draft never makes two schemes. Finishing sends the scheme again with the same ID, which the API takes only once. Whenever the API refuses it, the website first looks at whether the API has a scheme with that ID, and where it came from. If it is this draft's, from an earlier try, it is published already. The steps are in `server/checks/publishing.ts`.
 
 Rejecting a draft needs a reason, and is final. The reason is shown with any later draft from the same page, with who gave it and when, so it should not have personal information in it.
+
+### Deleting a check or a draft
+
+Someone with the change level can delete what is no longer wanted in the list, after a page that asks them to confirm. The validator keeps nothing of it, and it cannot be undone. The website's log says who deleted it, by their staff reference.
+
+- A check can be deleted once it has ended because its page could not be read.
+- A draft can be deleted while it is waiting for review or after it was rejected. Its pages go with it, so every row of the list for that draft goes too.
+- An approved draft has no link to delete it, because it is the record of who approved the scheme. If a page is still being checked for a draft, the validator refuses, and the page says why.
 
 To see these pages on a laptop, run the funding validator too, as its [Getting started](https://github.com/govuk-business/bus-finding-funding-validator/blob/main/docs/getting-started.md) shows, and start the website with its address and a token from its own script, run in the validator's folder:
 

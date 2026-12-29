@@ -1,10 +1,16 @@
 {% extends "../../partials/layout.njk" %}
 
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
 {% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
 
-{% set pageTitle = "Find a scheme" %}
+{% set pageTitle = "Find a scheme" + (" (page " + page + " of " + pages + ")" if pages > 1) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Funding admin", href: "/" }) }}
+{% endblock %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -21,7 +27,7 @@
 
       <form method="get" action="/schemes" novalidate>
         {{ govukInput({
-            label: { text: "Search by name or ID", classes: "govuk-label--s" },
+            label: { text: "Search by name, provider or ID", classes: "govuk-label--s" },
             id: "q",
             name: "q",
             value: search,
@@ -34,16 +40,14 @@
 
       <p class="govuk-body" role="status">
         {% if search %}
-          {{ count }} {{ "scheme matches" if count == 1 else "schemes match" }} &lsquo;{{ search }}&rsquo;.
+          {{ total or "No" }} {{ "scheme matches" if total == 1 else "schemes match" }} &lsquo;{{ search }}&rsquo;.
+          {% if pages > 1 %}Page {{ page }} of {{ pages }}.{% endif %}
           <a class="govuk-link" href="/schemes">Show every scheme</a>
         {% else %}
-          {{ count }} {{ "scheme" if count == 1 else "schemes" }}, open and closed.
+          {{ total or "No" }} {{ "scheme" if total == 1 else "schemes" }}, open and closed.
+          {% if pages > 1 %}Page {{ page }} of {{ pages }}.{% endif %}
         {% endif %}
       </p>
-
-      {% if tooMany %}
-        <p class="govuk-body">Only the first {{ schemes | length }} are shown. {{ "Search for something more particular" if search else "Search" }} to find the one you want.</p>
-      {% endif %}
     </div>
   </div>
 
@@ -53,6 +57,7 @@
       <thead class="govuk-table__head">
         <tr class="govuk-table__row">
           <th scope="col" class="govuk-table__header">Name</th>
+          <th scope="col" class="govuk-table__header">Provider</th>
           <th scope="col" class="govuk-table__header">ID</th>
           <th scope="col" class="govuk-table__header">Type</th>
           <th scope="col" class="govuk-table__header">Status</th>
@@ -63,6 +68,7 @@
         {% for scheme in schemes %}
           <tr class="govuk-table__row">
             <td class="govuk-table__cell"><a class="govuk-link" href="/schemes/{{ scheme.id | urlencode }}">{{ scheme.name }}</a></td>
+            <td class="govuk-table__cell">{{ scheme.provider }}</td>
             <td class="govuk-table__cell app-break-anywhere">{{ scheme.id }}</td>
             <td class="govuk-table__cell">{{ scheme.type }}</td>
             <td class="govuk-table__cell">{{ scheme.status }}</td>
@@ -71,5 +77,6 @@
         {% endfor %}
       </tbody>
     </table>
+    {% if pagination %}{{ govukPagination(pagination) }}{% endif %}
   {% endif %}
 {% endblock %}

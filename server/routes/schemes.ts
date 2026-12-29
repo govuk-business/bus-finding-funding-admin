@@ -3,18 +3,10 @@ import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import { nameOf, originShown, schemeRows } from '../schemes/display'
 import { historyShown } from '../schemes/history'
+import pagination, { listAddress, listWanted } from '../utils/pagination'
 
-/** The most schemes listed at once. Above this, the person is asked to search */
-export const MOST_LISTED = 200
-
-/** The longest search that is taken. A scheme's ID is at most 100 characters, and its name is rarely longer */
-const LONGEST_SEARCH = 200
-
-/** The search, as typed, with spaces at either end removed */
-function searchFrom(req: Request): string {
-  const { q } = req.query
-  return typeof q === 'string' ? q.trim().slice(0, LONGEST_SEARCH) : ''
-}
+/** The most schemes on one page of the list, as in the list of checks */
+export const PAGE_SIZE = 25
 
 /**
  * Pages to find a scheme, see it, and see its history. Anyone signed in can find and see a scheme. The history needs the
@@ -28,7 +20,7 @@ export default function schemeRoutes({ fundingData }: Services): Router {
   }
 
   router.get('/schemes', needs('view'), async (req: Request, res: Response) => {
-    const search = searchFrom(req)
+    const { search, page } = listWanted(req)
     const [list, origins, lists] = await Promise.all([
       fundingData.listSchemes(),
       fundingData.listSchemeOrigins(),
@@ -37,18 +29,25 @@ export default function schemeRoutes({ fundingData }: Services): Router {
     const originOf = new Map(origins.schemes.map(held => [held.id, held.origin]))
     const wanted = search.toLowerCase()
     const found = list.schemes
-      .filter(
-        scheme => !wanted || scheme.name.toLowerCase().includes(wanted) || scheme.id.toLowerCase().includes(wanted),
-      )
+      .filter(scheme => [scheme.name, scheme.id, scheme.provider].some(text => text.toLowerCase().includes(wanted)))
       .sort((a, b) => a.name.localeCompare(b.name, 'en-GB') || a.id.localeCompare(b.id))
+    const pages = Math.ceil(found.length / PAGE_SIZE)
+    // There can be fewer pages than when the link was made
+    if (page > 1 && page > pages) {
+      res.redirect(303, listAddress('/schemes', search, Math.max(pages, 1)))
+      return
+    }
     res.render('pages/schemes/find', {
       search,
       example: list.example,
-      count: found.length,
-      tooMany: found.length > MOST_LISTED,
-      schemes: found.slice(0, MOST_LISTED).map(scheme => ({
+      total: found.length,
+      page,
+      pages,
+      pagination: pagination('Schemes', page, pages, number => listAddress('/schemes', search, number)),
+      schemes: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(scheme => ({
         id: scheme.id,
         name: scheme.name,
+        provider: scheme.provider,
         type: nameOf('fundingTypes', scheme.type, lists),
         status: nameOf('statuses', scheme.status, lists),
         origin: originShown(originOf.get(scheme.id)),

@@ -206,7 +206,7 @@ The website's token is issued by the API's **Issue a token** workflow, for the c
 
 ## Finding a scheme
 
-At `/schemes`, anyone signed in can find a scheme by part of its name or its ID. Every scheme is listed, open and closed, with its type, its status and where it came from. Up to 200 are listed at once.
+At `/schemes`, anyone signed in can find a scheme by part of its name, its provider or its ID. Every scheme is listed by name, open and closed, 25 to a page, with its provider, its type, its status and where it came from. The search and the page of the list are in the address (`q` and `page`), as they are for the [checks of funding pages](#checks-of-funding-pages). The API gives every scheme at once, so the website does the searching.
 
 A scheme's page, `/schemes/:id`, shows what Find funding shows for it, where it came from, how it was found and its version. The labels and the way each value is written out are in `server/schemes/display.ts`, which the workbook check uses too.
 

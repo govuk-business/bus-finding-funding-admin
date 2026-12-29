@@ -16,6 +16,13 @@ const STATES: Record<string, { text: string; colour: string }> = {
   'could-not-be-checked': { text: 'Could not be checked', colour: 'red' },
 }
 
+/** What is shown for the name of a scheme where the page has not been read */
+const NO_NAME: Record<string, string> = {
+  waiting: 'Not read yet',
+  'being-checked': 'Not read yet',
+  'could-not-be-checked': 'Not read',
+}
+
 /** Why a page could not be checked. The validator's README says more about each */
 const REASONS: Record<string, string> = {
   'address-not-allowed': 'The address is not a secure web address on the public internet',
@@ -95,6 +102,8 @@ const MARKS: Array<{ mark: Mark; heading: string; about: string }> = [
 export interface CheckShown {
   id: string
   address: string
+  /** The name of its draft's scheme, or why there is none */
+  scheme: string
   state: { text: string; colour: string }
   reason?: string
   requestedBy: string
@@ -114,6 +123,7 @@ export function checkShown(check: Check): CheckShown {
   return {
     id: check.id,
     address: check.address,
+    scheme: check.schemeName ?? NO_NAME[check.state] ?? 'No name found',
     state: stateShown(check),
     reason: check.reason ? (REASONS[check.reason] ?? check.reason) : undefined,
     requestedBy: check.requestedBy,

@@ -238,7 +238,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 
 | Page | Level | What it does |
 | ---- | ----- | ------------ |
-| `/checks` | View | The latest checks, newest first, with the page, its state, who asked and when. Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
+| `/checks` | View | The checks, newest first and 25 to a page, with the page, the name of the scheme found on it, its state, who asked and when. A person can search by part of the address or of the name. The search and the page of the list are in the address (`q` and `page`). Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
 | `/checks/:id/delete`, `/drafts/:id/delete` | Change | Asks before [deleting](#deleting-a-check-or-a-draft) a check or a draft. The list links to it |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read. For a page asked for as an addition to a draft, it links to that draft from the start |

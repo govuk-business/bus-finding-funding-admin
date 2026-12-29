@@ -187,6 +187,155 @@ describe('checks', () => {
     expect(text).not.toContain('Rejected')
   })
 
+  it.each([
+    [{ state: 'waiting', draftId: undefined }, 'Not read yet'],
+    [{ state: 'being-checked', draftId: undefined }, 'Not read yet'],
+    [{ state: 'could-not-be-checked', draftId: undefined }, 'Not read'],
+    [{ state: 'ready-for-review' }, 'No name found'],
+  ] as Array<[Partial<Check>, string]>)('say why there is no name of a scheme: %j', async (changes, shown) => {
+    const validator = new FakeValidator()
+    validator.checks.push(aCheck(changes))
+    const agent = await signedInWith(validator, 'view')
+
+    expect((await agent.get('/checks').expect(200)).text).toContain(`app-break-anywhere">${shown}</td>`)
+  })
+
+  it('show the name of the scheme that was found, as text', async () => {
+    const validator = new FakeValidator()
+    const draft = aDraft()
+    draft.items.name!.correction = '<b>Expansion</b> Fund'
+    validator.drafts.set(draftId, draft)
+    validator.checks.push(aCheck())
+    const agent = await signedInWith(validator, 'view')
+
+    const { text } = await agent.get('/checks').expect(200)
+
+    expect(text).toContain('&lt;b&gt;Expansion&lt;/b&gt; Fund')
+  })
+
+  describe('searched and in pages', () => {
+    /** Enough checks for three pages, from "page-60" to "page-1", and one more whose draft is "Growth Grant" */
+    function validatorWithMany() {
+      const validator = new FakeValidator()
+      validator.drafts.set(draftId, aDraft())
+      for (let number = 60; number > 0; number -= 1) {
+        const id = `1a2b3c4d-0000-4000-8000-${String(number).padStart(12, '0')}`
+        const address = `https://many.example.org/page-${number}/`
+        validator.checks.push(aCheck({ id, address, state: 'waiting', draftId: undefined }))
+      }
+      validator.checks.push(aCheck({ address: 'https://one.example.org/' }))
+      return validator
+    }
+    const addressesIn = (text: string) => [...text.matchAll(/>(https:[^<]+)<\/a>/g)].map(([, found]) => found)
+
+    it('have every check on one of the pages', async () => {
+      const agent = await signedInWith(validatorWithMany(), 'view')
+
+      const pages = await Promise.all(['', '?page=2', '?page=3'].map(query => agent.get(`/checks${query}`).expect(200)))
+
+      const listed = pages.map(({ text }) => addressesIn(text))
+      expect(listed.map(found => found.length)).toEqual([25, 25, 11])
+      expect(new Set(listed.flat()).size).toBe(61)
+      expect(pages[0]!.text).toContain('61 checks, newest first.')
+      expect(pages[0]!.text).toContain('href="/checks?page=2"')
+      expect(pages[1]!.text).toContain('Checks of funding pages (page 2 of 3)')
+      expect(pages[1]!.text).toContain('Page 2 of 3.')
+      expect(pages[1]!.text).toContain('href="/checks"')
+    })
+
+    it('are found by part of the address, and the search is kept on every page', async () => {
+      const agent = await signedInWith(validatorWithMany(), 'view')
+
+      const { text } = await agent.get('/checks').query({ q: ' MANY.example ' }).expect(200)
+
+      expect(text).toContain('60 checks match &lsquo;MANY.example&rsquo;.')
+      expect(text).toContain('value="MANY.example"')
+      expect(text).toContain('href="/checks?q=MANY.example&amp;page=2"')
+      const second = await agent.get('/checks?q=MANY.example&page=2').expect(200)
+      expect(addressesIn(second.text)).toHaveLength(25)
+      expect(second.text).toContain('value="MANY.example"')
+    })
+
+    it('are found by part of the name of the scheme', async () => {
+      const agent = await signedInWith(validatorWithMany(), 'view')
+
+      const { text } = await agent.get('/checks?q=growth').expect(200)
+
+      expect(text).toContain('1 check matches &lsquo;growth&rsquo;.')
+      expect(addressesIn(text)).toEqual(['https://one.example.org/'])
+      expect(text).toContain('Growth Grant')
+      expect(text).not.toContain('govuk-pagination')
+      // As it would be sent with the character no text can have
+      expect((await agent.get('/checks?q=growth%00').expect(200)).text).toContain(
+        '1 check matches &lsquo;growth&rsquo;.',
+      )
+    })
+
+    it('say when none match, with the search as text and a way back to every check', async () => {
+      const agent = await signedInWith(validatorWithMany(), 'view')
+
+      const { text } = await agent.get('/checks').query({ q: '<b>nothing</b>' }).expect(200)
+
+      expect(text).toContain('No checks match &lsquo;&lt;b&gt;nothing&lt;/b&gt;&rsquo;.')
+      expect(text).toContain('Show every check')
+      expect(text).not.toContain('<table')
+      expect(text).not.toContain('No pages have been checked yet.')
+    })
+
+    it.each([
+      ['?page=9', '/checks?page=3'],
+      ['?q=many&page=9', '/checks?q=many&page=3'],
+      ['?q=growth&page=2', '/checks?q=growth'],
+      ['?q=nothing&page=2', '/checks?q=nothing'],
+    ])('go to the last page there is for one after it: %s', async (query, last) => {
+      const agent = await signedInWith(validatorWithMany(), 'view')
+
+      await agent.get(`/checks${query}`).expect(303).expect('Location', last)
+      await agent.get(last).expect(200)
+    })
+
+    it.each(['?page=0', '?page=-1', '?page=two', '?page=1&page=2', '?q=a&q=b', '?q=%00'])(
+      'show the first page of every check for what makes no sense: %s',
+      async query => {
+        const agent = await signedInWith(validatorWithMany(), 'view')
+
+        const { text } = await agent.get(`/checks${query}`).expect(200)
+
+        expect(text).toContain('61 checks, newest first.')
+        expect(addressesIn(text)).toHaveLength(25)
+        expect(addressesIn(text)[0]).toBe('https://many.example.org/page-60/')
+      },
+    )
+
+    it('keep what is searched for as it was typed, in the box and in the links', async () => {
+      const validator = new FakeValidator()
+      const typed = '"a" & <b>'
+      const many = Array.from({ length: 26 }, () => aCheck({ address: `https://example.org/${typed}` }))
+      validator.checks.push(...many)
+      const agent = await signedInWith(validator, 'view')
+
+      const { text } = await agent.get('/checks').query({ q: typed }).expect(200)
+
+      expect(text).toContain('value="&quot;a&quot; &amp; &lt;b&gt;"')
+      expect(text).toContain('href="/checks?q=%22a%22+%26+%3Cb%3E&amp;page=2"')
+      const second = await agent.get('/checks?q=%22a%22+%26+%3Cb%3E&page=2').expect(200)
+      expect(second.text).toContain('26 checks match')
+    })
+
+    it('take a search no longer than the validator can be sent', async () => {
+      const validator = new FakeValidator()
+      const listed = jest.spyOn(validator, 'listChecks')
+      const agent = await signedInWith(validator, 'view')
+
+      await agent
+        .get('/checks')
+        .query({ q: 'é'.repeat(900) })
+        .expect(200)
+
+      expect(listed).toHaveBeenCalledWith('é'.repeat(500), 1)
+    })
+  })
+
   it('say when there are none', async () => {
     const agent = await signedInWith(new FakeValidator(), 'view')
 

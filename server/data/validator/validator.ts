@@ -13,8 +13,11 @@ export interface Validator {
    * checked, that check is given instead. With a draft, the page is added to it
    */
   askForCheck(address: string, requestedBy: string, draftId?: string): Promise<Check>
-  /** The latest checks, newest first */
-  listChecks(): Promise<CheckList>
+  /**
+   * One page of the checks, newest first. The first page is 1. A search finds part of an address or of a draft's scheme
+   * name, and an empty one finds every check
+   */
+  listChecks(search: string, page: number): Promise<CheckList>
   /** The check, or undefined if there is none with that ID */
   getCheck(id: string): Promise<Check | undefined>
   /** The draft, or undefined if there is none with that ID */

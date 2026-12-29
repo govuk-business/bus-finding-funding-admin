@@ -1,4 +1,4 @@
-import type { Answers, Check, CheckList, Draft } from './types'
+import type { Answers, Check, CheckGroupList, Draft } from './types'
 
 /**
  * Everything the website can ask of the funding validator. Pages reach it only through this. ValidatorApi is the real
@@ -14,10 +14,11 @@ export interface Validator {
    */
   askForCheck(address: string, requestedBy: string, draftId?: string): Promise<Check>
   /**
-   * One page of the checks, newest first. The first page is 1. A search finds part of an address or of a draft's scheme
-   * name, and an empty one finds every check
+   * One page of the checks, with those for one draft together. The group last asked for a check is first, and the first
+   * page is 1. A search finds the whole group by part of any of its addresses or of its scheme's name, and an empty one
+   * finds every group
    */
-  listChecks(search: string, page: number): Promise<CheckList>
+  listChecksByDraft(search: string, page: number): Promise<CheckGroupList>
   /** The check, or undefined if there is none with that ID */
   getCheck(id: string): Promise<Check | undefined>
   /** The draft, or undefined if there is none with that ID */

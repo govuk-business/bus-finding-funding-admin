@@ -238,7 +238,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 
 | Page | Level | What it does |
 | ---- | ----- | ------------ |
-| `/checks` | View | The checks, newest first and 25 to a page, with the page, the name of the scheme found on it, its state, who asked and when. A person can search by part of the address or of the name. The search and the page of the list are in the address (`q` and `page`). Once a person has decided about the page's draft, the state is what they decided, such as "Rejected" |
+| `/checks` | View | One row for each draft, and one for each page that has no draft yet, 25 to a page. The one that last had a page added is first. A draft's row has the name of its scheme, which links to the draft, the pages it was read from, its state, and when a page was last added and by whom. A page added to it that is still to be read, or could not be, says so beside its address. The validator groups them, so a draft is never split between two pages of the list. A person can search by part of any of the addresses or of the name. The search and the page of the list are in the address (`q` and `page`) |
 | `/checks/:id/delete`, `/drafts/:id/delete` | Change | Asks before [deleting](#deleting-a-check-or-a-draft) a check or a draft. The list links to it |
 | `/checks/new` | Change | Asks for a page to be checked. The address must start with `https://`. The validator is sent the person's staff reference, never their address |
 | `/checks/:id` | View | One check: its state, why it could not be checked if it could not, and a link to its draft once the page has been read. For a page asked for as an addition to a draft, it links to that draft from the start |
@@ -304,7 +304,7 @@ Rejecting a draft needs a reason, and is final. The reason is shown with any lat
 Someone with the change level can delete what is no longer wanted in the list, after a page that asks them to confirm. The validator keeps nothing of it, and it cannot be undone. The website's log says who deleted it, by their staff reference.
 
 - A check can be deleted once it has ended because its page could not be read.
-- A draft can be deleted while it is waiting for review or after it was rejected. Its pages go with it, so every row of the list for that draft goes too.
+- A draft can be deleted while it is waiting for review or after it was rejected. Its checks and pages go with it, including any page that could not be added.
 - An approved draft has no link to delete it, because it is the record of who approved the scheme. If a page is still being checked for a draft, the validator refuses, and the page says why.
 
 To see these pages on a laptop, run the funding validator too, as its [Getting started](https://github.com/govuk-business/bus-finding-funding-validator/blob/main/docs/getting-started.md) shows, and start the website with its address and a token from its own script, run in the validator's folder:

@@ -2,9 +2,9 @@ import isSecureAddress from '../../checks/addresses'
 import { draftName } from '../../checks/display'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
-import type { Answers, Check, CheckList, Draft } from './types'
+import type { Answers, Check, CheckGroup, CheckGroupList, Draft } from './types'
 
-/** The most checks on one page of the list, as in the validator */
+/** The most groups on one page of the list, as in the validator */
 export const PAGE_SIZE = 25
 
 /**
@@ -46,17 +46,27 @@ export default class FakeValidator implements Validator {
     return check
   }
 
-  async listChecks(search: string, page: number): Promise<CheckList> {
+  async listChecksByDraft(search: string, page: number): Promise<CheckGroupList> {
     this.failIfAsked()
     if (!(page >= 1) || search.includes('\0')) {
       throw new ValidatorError('not-allowed', 'The funding validator returned 400')
     }
     const wanted = search.toLowerCase()
-    const found = this.checks
+    const groups = new Map<string, CheckGroup>()
+    this.checks
       .map(check => this.withDraft(check))
-      .filter(check => [check.address, check.schemeName].some(text => text?.toLowerCase().includes(wanted)))
+      .forEach(check => {
+        const { draftId, draftState, schemeName } = check
+        const group = groups.get(draftId ?? check.id) ?? { draftId, draftState, schemeName, checks: [] }
+        // They are kept newest first, and are oldest first in a group
+        group.checks.unshift(check)
+        groups.set(draftId ?? check.id, group)
+      })
+    const found = [...groups.values()].filter(({ schemeName, checks }) =>
+      [schemeName, ...checks.map(check => check.address)].some(text => text?.toLowerCase().includes(wanted)),
+    )
     return {
-      checks: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      groups: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
       total: found.length,
       pages: Math.ceil(found.length / PAGE_SIZE),
     }

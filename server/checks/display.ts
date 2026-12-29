@@ -1,5 +1,14 @@
 import type { Lists } from '../data/fundingData/types'
-import type { AiReading, Check, Draft, DraftItem, Evidence, FoundValue, Mark } from '../data/validator/types'
+import type {
+  AiReading,
+  Check,
+  CheckGroup,
+  Draft,
+  DraftItem,
+  Evidence,
+  FoundValue,
+  Mark,
+} from '../data/validator/types'
 import { dateTimeShown, LABELS, ORDER, shown } from '../schemes/display'
 import isSecureAddress from './addresses'
 
@@ -14,13 +23,6 @@ const STATES: Record<string, { text: string; colour: string }> = {
   'being-checked': { text: 'Being checked', colour: 'blue' },
   'ready-for-review': { text: 'Ready for review', colour: 'green' },
   'could-not-be-checked': { text: 'Could not be checked', colour: 'red' },
-}
-
-/** What is shown for the name of a scheme where the page has not been read */
-const NO_NAME: Record<string, string> = {
-  waiting: 'Not read yet',
-  'being-checked': 'Not read yet',
-  'could-not-be-checked': 'Not read',
 }
 
 /** Why a page could not be checked. The validator's README says more about each */
@@ -64,7 +66,7 @@ const DECIDED_COLOURS: Record<string, string> = {
 }
 
 /** The state of a check until its page is read and a person decides about the draft, and then what they decided */
-function stateShown({ state, draftState }: Check): { text: string; colour: string } {
+function stateShown({ state, draftState }: Pick<Check, 'state' | 'draftState'>): { text: string; colour: string } {
   if (state === 'ready-for-review' && draftState && draftState !== 'waiting-for-review') {
     return { text: DRAFT_STATES[draftState] ?? draftState, colour: DECIDED_COLOURS[draftState] ?? 'grey' }
   }
@@ -74,14 +76,9 @@ function stateShown({ state, draftState }: Check): { text: string; colour: strin
 /** Whether a draft can be deleted. An approved one is the record of who approved a scheme, so it stays */
 export const canDeleteDraft = (state: string | undefined) => state === 'waiting-for-review' || state === 'rejected'
 
-/** Where to delete what a check in the list stands for: its draft once its page is read, or itself if it could not be */
-function deleteAddress({ id, state, draftId, draftState }: Check): string | undefined {
-  if (state === 'could-not-be-checked') return `/checks/${encodeURIComponent(id)}/delete`
-  if (state === 'ready-for-review' && draftId && canDeleteDraft(draftState)) {
-    return `/drafts/${encodeURIComponent(draftId)}/delete`
-  }
-  return undefined
-}
+/** The page that deletes a check, if it can be deleted. One whose page was read goes with its draft */
+const deleteCheckHref = ({ id, state }: Check) =>
+  state === 'could-not-be-checked' ? `/checks/${encodeURIComponent(id)}/delete` : undefined
 
 /** The marks, in the order a person should look at them, with a heading and what each means */
 const MARKS: Array<{ mark: Mark; heading: string; about: string }> = [
@@ -102,8 +99,6 @@ const MARKS: Array<{ mark: Mark; heading: string; about: string }> = [
 export interface CheckShown {
   id: string
   address: string
-  /** The name of its draft's scheme, or why there is none */
-  scheme: string
   state: { text: string; colour: string }
   reason?: string
   requestedBy: string
@@ -115,7 +110,7 @@ export interface CheckShown {
   /** Whether it has not ended yet */
   underWay: boolean
   couldNotBeChecked: boolean
-  /** The page that deletes it, or its draft, if it can be deleted */
+  /** The page that deletes it, if it can be deleted */
   deleteAddress?: string
 }
 
@@ -123,7 +118,6 @@ export function checkShown(check: Check): CheckShown {
   return {
     id: check.id,
     address: check.address,
-    scheme: check.schemeName ?? NO_NAME[check.state] ?? 'No name found',
     state: stateShown(check),
     reason: check.reason ? (REASONS[check.reason] ?? check.reason) : undefined,
     requestedBy: check.requestedBy,
@@ -134,7 +128,80 @@ export function checkShown(check: Check): CheckShown {
     addingTo: check.state === 'ready-for-review' ? undefined : check.draftId,
     underWay: check.state === 'waiting' || check.state === 'being-checked',
     couldNotBeChecked: check.state === 'could-not-be-checked',
-    deleteAddress: deleteAddress(check),
+    deleteAddress: deleteCheckHref(check),
+  }
+}
+
+/** The most pages of one draft that are listed by address. The rest are counted */
+const PAGES_LISTED = 3
+
+/** One row of the list: a draft, or a check that has no draft */
+export interface GroupShown {
+  /** The name of the draft's scheme, or the address of the page if there is no draft */
+  name: string
+  /** The draft's page, or the check's */
+  href: string
+  hasDraft: boolean
+  /** The addresses of the first pages that were read for the draft */
+  pages: string[]
+  /** How many more were read */
+  morePages: number
+  /** The pages asked for as additions to the draft that are not in it: still to be read, or they could not be */
+  notRead: Array<{ address: string; href: string; state: string }>
+  state: { text: string; colour: string }
+  /** When a page was last asked for, and by whom */
+  lastAskedAt: string
+  lastAskedBy: string
+  /** The page that deletes the draft or the check, if it can be deleted, and what it deletes */
+  deletes?: { href: string; text: string }
+}
+
+/** As it is listed, where every address starts the same way */
+const withoutHttps = (address: string) => address.replace(/^https:\/\//, '')
+
+const checkHref = (check: Check) => `/checks/${encodeURIComponent(check.id)}`
+
+export function groupShown({ draftId, draftState, schemeName, checks }: CheckGroup): GroupShown {
+  const last = checks[checks.length - 1]!
+  const common = { lastAskedAt: dateTimeShown(last.requestedAt), lastAskedBy: last.requestedBy }
+  if (!draftId) {
+    const href = checkHref(last)
+    const deleteHref = deleteCheckHref(last)
+    return {
+      ...common,
+      name: withoutHttps(last.address),
+      href,
+      hasDraft: false,
+      pages: [],
+      morePages: 0,
+      notRead: [],
+      state: stateShown(last),
+      deletes: deleteHref ? { href: deleteHref, text: 'Delete check' } : undefined,
+    }
+  }
+  const href = `/drafts/${encodeURIComponent(draftId)}`
+  const read = checks.filter(check => check.state === 'ready-for-review')
+  // One that was asked for again, since it could not be read, is only shown as it is now
+  const notRead = checks.filter(
+    (check, place) =>
+      check.state !== 'ready-for-review' && !checks.slice(place + 1).some(later => later.address === check.address),
+  )
+  return {
+    ...common,
+    name: schemeName?.trim() || 'No name found',
+    href,
+    hasDraft: true,
+    pages: read.slice(0, PAGES_LISTED).map(check => withoutHttps(check.address)),
+    morePages: Math.max(read.length - PAGES_LISTED, 0),
+    notRead: notRead.map(check => ({
+      address: withoutHttps(check.address),
+      href: checkHref(check),
+      state: stateShown(check).text.toLowerCase(),
+    })),
+    state: stateShown({ state: 'ready-for-review', draftState }),
+    deletes: canDeleteDraft(draftState)
+      ? { href: `${href}/delete`, text: read.length > 1 ? `Delete draft and its ${read.length} pages` : 'Delete draft' }
+      : undefined,
   }
 }
 

@@ -4,7 +4,7 @@ import type { Validator } from '../data/validator/validator'
 import ValidatorError from '../data/validator/validatorError'
 import type { Check, Draft } from '../data/validator/types'
 import isSecureAddress from '../checks/addresses'
-import { canDeleteDraft, checkShown, draftName, draftShown } from '../checks/display'
+import { canDeleteDraft, checkShown, draftName, draftShown, groupShown } from '../checks/display'
 import logger from '../../logger'
 import type { FieldError } from '../schemes/form'
 import { needs } from '../signIn/levels'
@@ -136,7 +136,7 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
 
   router.get('/checks', needs('view'), async (req: Request, res: Response) => {
     const { search, page } = listWanted(req)
-    const { checks, total, pages } = await validator.listChecks(search, page)
+    const { groups, total, pages } = await validator.listChecksByDraft(search, page)
     // There can be fewer pages than when the link was made
     if (page > 1 && page > pages) {
       res.redirect(303, listAddress('/checks', search, Math.max(pages, 1)))
@@ -146,7 +146,7 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
     const { justDeleted } = req.session
     if (justDeleted) delete req.session.justDeleted
     res.render('pages/checks/list', {
-      checks: checks.map(checkShown),
+      rows: groups.map(groupShown),
       justDeleted,
       search,
       total,

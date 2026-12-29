@@ -132,27 +132,100 @@ describe('checks', () => {
     expect(routesWithoutLevel(routes({ validator: new FakeValidator() } as unknown as Services))).toEqual([])
   })
 
-  it('are listed newest first, with their state and who asked, for someone who can only view', async () => {
-    const validator = new FakeValidator()
-    validator.checks.push(
-      aCheck(),
-      aCheck({
-        id: '1a2b3c4d-0000-4000-8000-000000000003',
-        address: 'https://older.example.org/',
-        state: 'could-not-be-checked',
-        reason: 'not-found',
-      }),
+  /** The words of each row of the list, with its links as "[words](address)" */
+  const rowsIn = (html: string) =>
+    [...html.matchAll(/<tr class="govuk-table__row">\s*<th scope="row".*?<\/tr>/gs)].map(([row]) =>
+      decoded(row.replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs, '[$2]($1)').replace(/<[^>]+>/g, ' '))
+        .replace(/\s+/g, ' ')
+        .replace(/ (:|\])/g, '$1')
+        .trim(),
     )
+  const checkId = (number: number) => `1a2b3c4d-0000-4000-8000-00000000010${number}`
+  const added = (number: number, changes: Partial<Check> = {}) =>
+    aCheck({
+      id: checkId(number),
+      address: `https://www.example.org/page-${number}`,
+      requestedAt: `2026-12-22T1${number}:00:00Z`,
+      ...changes,
+    })
+
+  it('are listed with one row for each scheme, and one for a page with no draft', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    validator.checks.push(
+      added(3, { requestedBy: 'test-view' }),
+      added(2, { state: 'could-not-be-checked', reason: 'not-found', draftId: undefined }),
+      added(1),
+    )
+    const agent = await signedInWith(validator, 'change')
+
+    const { text } = await agent.get('/checks').expect(200)
+
+    expect(rowsIn(text)).toEqual([
+      `[Growth Grant](/drafts/${draftId}) www.example.org/page-1 www.example.org/page-3 Ready for review 22 December 2026 at 1:00pm by test-view [Delete draft and its 2 pages: Growth Grant, last page added 22 December 2026 at 1:00pm](/drafts/${draftId}/delete)`,
+      `[www.example.org/page-2](/checks/${checkId(2)}) No scheme yet None Could not be checked 22 December 2026 at 12:00pm by test-change [Delete check: www.example.org/page-2, last page added 22 December 2026 at 12:00pm](/checks/${checkId(2)}/delete)`,
+    ])
+  })
+
+  it('cannot be deleted from the list by someone who can only view', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    validator.checks.push(aCheck())
     const agent = await signedInWith(validator, 'view')
 
-    const text = decoded((await agent.get('/checks').expect(200)).text)
+    const { text } = await agent.get('/checks').expect(200)
 
-    expect(text.indexOf(page)).toBeLessThan(text.indexOf('https://older.example.org/'))
-    expect(text).toContain('Ready for review')
-    expect(text).toContain('Could not be checked')
-    expect(text).toContain('test-change')
-    expect(text).toContain('22 December 2026 at 10:00am')
+    expect(text).not.toContain('Delete')
     expect(text).not.toContain('Ask for a page to be checked')
+  })
+
+  it('show at most three pages of a scheme by address, and count the rest', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    validator.checks.push(...[5, 4, 3, 2, 1].map(number => added(number)))
+    const agent = await signedInWith(validator)
+
+    const [row] = rowsIn((await agent.get('/checks').expect(200)).text)
+
+    expect(row).toContain('www.example.org/page-1 www.example.org/page-2 www.example.org/page-3 and 2 more Ready')
+    expect(row).toContain('Delete draft and its 5 pages')
+  })
+
+  it('show how each page that is not in the draft is getting on, without changing the state of the draft', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    validator.checks.push(
+      added(4, { state: 'waiting' }),
+      added(3, { state: 'could-not-be-checked', reason: 'timed-out' }),
+      added(2, { state: 'being-checked' }),
+      added(1),
+    )
+    const agent = await signedInWith(validator)
+
+    const [row, ...others] = rowsIn((await agent.get('/checks').expect(200)).text)
+
+    expect(others).toEqual([])
+    expect(row).toContain(
+      `www.example.org/page-1 [www.example.org/page-2](/checks/${checkId(2)}): being checked [www.example.org/page-3](/checks/${checkId(3)}): could not be checked [www.example.org/page-4](/checks/${checkId(4)}): waiting Ready for review`,
+    )
+    // Only the page that was read is in the draft
+    expect(row).toContain('[Delete draft: Growth Grant, last')
+  })
+
+  it('show a page that was asked for again only as it is now', async () => {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, aDraft())
+    const address = 'https://www.example.org/tried-twice'
+    validator.checks.push(
+      added(3, { address }),
+      added(2, { address, state: 'could-not-be-checked', reason: 'timed-out' }),
+      added(1),
+    )
+    const agent = await signedInWith(validator)
+
+    const [row] = rowsIn((await agent.get('/checks').expect(200)).text)
+
+    expect(row).toContain('www.example.org/page-1 www.example.org/tried-twice Ready for review')
   })
 
   it.each([
@@ -175,29 +248,39 @@ describe('checks', () => {
     })
   })
 
-  it('still say how a check is getting on when its page is for a draft someone has decided about', async () => {
+  it('show both what was decided about a draft and that a page for it could not be checked', async () => {
     const validator = new FakeValidator()
-    validator.drafts.set(draftId, { ...aDraft(), state: 'rejected' })
-    validator.checks.push(aCheck({ state: 'could-not-be-checked', reason: 'not-found' }))
-    const agent = await signedInWith(validator, 'view')
+    validator.drafts.set(draftId, { ...aDraft(), state: 'approved' })
+    validator.checks.push(added(2, { state: 'could-not-be-checked', reason: 'not-found' }), added(1))
+    const agent = await signedInWith(validator)
 
-    const { text } = await agent.get('/checks').expect(200)
+    const [row] = rowsIn((await agent.get('/checks').expect(200)).text)
 
-    expect(text).toContain('Could not be checked')
-    expect(text).not.toContain('Rejected')
+    expect(row).toContain(': could not be checked Approved')
+    expect(row).not.toContain('Delete')
+    expect((await agent.get(`/checks/${checkId(2)}`).expect(200)).text).not.toContain('Approved')
   })
 
-  it.each([
-    [{ state: 'waiting', draftId: undefined }, 'Not read yet'],
-    [{ state: 'being-checked', draftId: undefined }, 'Not read yet'],
-    [{ state: 'could-not-be-checked', draftId: undefined }, 'Not read'],
-    [{ state: 'ready-for-review' }, 'No name found'],
-  ] as Array<[Partial<Check>, string]>)('say why there is no name of a scheme: %j', async (changes, shown) => {
+  it.each(['waiting', 'being-checked'] as const)(
+    'offer no way to delete a page with no draft while it is %s',
+    async state => {
+      const validator = new FakeValidator()
+      validator.checks.push(aCheck({ state, draftId: undefined }))
+      const agent = await signedInWith(validator)
+
+      const [row] = rowsIn((await agent.get('/checks').expect(200)).text)
+
+      expect(row).toContain('No scheme yet')
+      expect(row).not.toContain('Delete')
+    },
+  )
+
+  it('say when a draft has no name', async () => {
     const validator = new FakeValidator()
-    validator.checks.push(aCheck(changes))
+    validator.checks.push(aCheck())
     const agent = await signedInWith(validator, 'view')
 
-    expect((await agent.get('/checks').expect(200)).text).toContain(`app-break-anywhere">${shown}</td>`)
+    expect(rowsIn((await agent.get('/checks').expect(200)).text)[0]).toContain(`[No name found](/drafts/${draftId})`)
   })
 
   it('show the name of the scheme that was found, as text', async () => {
@@ -219,14 +302,14 @@ describe('checks', () => {
       const validator = new FakeValidator()
       validator.drafts.set(draftId, aDraft())
       for (let number = 60; number > 0; number -= 1) {
-        const id = `1a2b3c4d-0000-4000-8000-${String(number).padStart(12, '0')}`
+        const id = `2a2b3c4d-0000-4000-8000-${String(number).padStart(12, '0')}`
         const address = `https://many.example.org/page-${number}/`
         validator.checks.push(aCheck({ id, address, state: 'waiting', draftId: undefined }))
       }
       validator.checks.push(aCheck({ address: 'https://one.example.org/' }))
       return validator
     }
-    const addressesIn = (text: string) => [...text.matchAll(/>(https:[^<]+)<\/a>/g)].map(([, found]) => found)
+    const addressesIn = (text: string) => rowsIn(text).map(row => row.match(/(many|one)\.example\.org\/[\w-]*/)?.[0])
 
     it('have every check on one of the pages', async () => {
       const agent = await signedInWith(validatorWithMany(), 'view')
@@ -236,7 +319,7 @@ describe('checks', () => {
       const listed = pages.map(({ text }) => addressesIn(text))
       expect(listed.map(found => found.length)).toEqual([25, 25, 11])
       expect(new Set(listed.flat()).size).toBe(61)
-      expect(pages[0]!.text).toContain('61 checks, newest first.')
+      expect(pages[0]!.text).toContain('61 in the list, with the one that last had a page added first.')
       expect(pages[0]!.text).toContain('href="/checks?page=2"')
       expect(pages[1]!.text).toContain('Checks of funding pages (page 2 of 3)')
       expect(pages[1]!.text).toContain('Page 2 of 3.')
@@ -248,7 +331,7 @@ describe('checks', () => {
 
       const { text } = await agent.get('/checks').query({ q: ' MANY.example ' }).expect(200)
 
-      expect(text).toContain('60 checks match &lsquo;MANY.example&rsquo;.')
+      expect(text).toContain('60 matches for &lsquo;MANY.example&rsquo;.')
       expect(text).toContain('value="MANY.example"')
       expect(text).toContain('href="/checks?q=MANY.example&amp;page=2"')
       const second = await agent.get('/checks?q=MANY.example&page=2').expect(200)
@@ -261,14 +344,27 @@ describe('checks', () => {
 
       const { text } = await agent.get('/checks?q=growth').expect(200)
 
-      expect(text).toContain('1 check matches &lsquo;growth&rsquo;.')
-      expect(addressesIn(text)).toEqual(['https://one.example.org/'])
+      expect(text).toContain('1 match for &lsquo;growth&rsquo;.')
+      expect(addressesIn(text)).toEqual(['one.example.org/'])
       expect(text).toContain('Growth Grant')
       expect(text).not.toContain('govuk-pagination')
       // As it would be sent with the character no text can have
-      expect((await agent.get('/checks?q=growth%00').expect(200)).text).toContain(
-        '1 check matches &lsquo;growth&rsquo;.',
+      expect((await agent.get('/checks?q=growth%00').expect(200)).text).toContain('1 match for &lsquo;growth&rsquo;.')
+    })
+
+    it('are found by any page of a scheme, and counted once', async () => {
+      const validator = validatorWithMany()
+      validator.checks.unshift(aCheck({ id: checkId(1), address: 'https://two.example.org/' }))
+      const agent = await signedInWith(validator, 'view')
+
+      const [found, all] = await Promise.all(
+        ['?q=two.example', ''].map(query => agent.get(`/checks${query}`).expect(200)),
       )
+
+      expect(found!.text).toContain('1 match for &lsquo;two.example&rsquo;.')
+      expect(rowsIn(found!.text)[0]).toContain('one.example.org/ two.example.org/')
+      expect(all!.text).toContain('61 in the list')
+      expect(rowsIn(all!.text)[0]).toContain('two.example.org/')
     })
 
     it('say when none match, with the search as text and a way back to every check', async () => {
@@ -276,8 +372,8 @@ describe('checks', () => {
 
       const { text } = await agent.get('/checks').query({ q: '<b>nothing</b>' }).expect(200)
 
-      expect(text).toContain('No checks match &lsquo;&lt;b&gt;nothing&lt;/b&gt;&rsquo;.')
-      expect(text).toContain('Show every check')
+      expect(text).toContain('No matches for &lsquo;&lt;b&gt;nothing&lt;/b&gt;&rsquo;.')
+      expect(text).toContain('Show the whole list')
       expect(text).not.toContain('<table')
       expect(text).not.toContain('No pages have been checked yet.')
     })
@@ -301,16 +397,18 @@ describe('checks', () => {
 
         const { text } = await agent.get(`/checks${query}`).expect(200)
 
-        expect(text).toContain('61 checks, newest first.')
+        expect(text).toContain('61 in the list, with the one that last had a page added first.')
         expect(addressesIn(text)).toHaveLength(25)
-        expect(addressesIn(text)[0]).toBe('https://many.example.org/page-60/')
+        expect(addressesIn(text)[0]).toBe('many.example.org/page-60')
       },
     )
 
     it('keep what is searched for as it was typed, in the box and in the links', async () => {
       const validator = new FakeValidator()
       const typed = '"a" & <b>'
-      const many = Array.from({ length: 26 }, () => aCheck({ address: `https://example.org/${typed}` }))
+      const many = Array.from({ length: 26 }, (_, number) =>
+        aCheck({ id: `check-${number}`, draftId: undefined, address: `https://example.org/${typed}` }),
+      )
       validator.checks.push(...many)
       const agent = await signedInWith(validator, 'view')
 
@@ -319,12 +417,12 @@ describe('checks', () => {
       expect(text).toContain('value="&quot;a&quot; &amp; &lt;b&gt;"')
       expect(text).toContain('href="/checks?q=%22a%22+%26+%3Cb%3E&amp;page=2"')
       const second = await agent.get('/checks?q=%22a%22+%26+%3Cb%3E&page=2').expect(200)
-      expect(second.text).toContain('26 checks match')
+      expect(second.text).toContain('26 matches for')
     })
 
     it('take a search no longer than the validator can be sent', async () => {
       const validator = new FakeValidator()
-      const listed = jest.spyOn(validator, 'listChecks')
+      const listed = jest.spyOn(validator, 'listChecksByDraft')
       const agent = await signedInWith(validator, 'view')
 
       await agent

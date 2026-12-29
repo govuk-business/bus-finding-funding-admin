@@ -216,6 +216,17 @@ const PAGE_KINDS: Record<string, string> = {
   'not-funding': 'a page that is not about funding',
 }
 
+/** Why a page was not read by the AI reader, and what a person can do about it. The reasons are the validator's */
+const WHY_NOT_READ: Record<string, string> = {
+  'took-too-long': 'The AI model took too long to answer. Check the page again to retry.',
+  busy: 'The AI service was busy. Check the page again later.',
+  declined: 'The AI model would not read this page. Checking it again is unlikely to help.',
+  'cut-short': 'The AI model’s answer was too long to finish. Checking the page again may not help.',
+  'page-too-long': 'The page is too long to send to the AI model.',
+  'monthly-limit-reached': 'This month’s spending limit for AI has been reached. Check the page again next month.',
+  failed: 'Something went wrong. If it happens again, tell the team that runs the validator.',
+}
+
 /**
  * Where the AI reader found that a page says there is no limit, as a line to show with the page's sentence. It is not
  * a value, and the person still answers: in a published scheme a blank for either of these says exactly this.
@@ -349,8 +360,13 @@ export interface AiShown {
   anyRead: boolean
   /** Whether anything on the page is tagged, so that the review can say how to treat it */
   suggested: boolean
-  /** Each page it was asked to read, and what came of it. `kind` is what it took the page to be, if it read it */
-  readings: Array<{ address: string; link?: string; readAt: string; kind?: string }>
+  /**
+   * Each page it was asked to read, and what came of it. `kind` is what it took the page to be, if it read it. `whyNot`
+   * is why it did not, unless the validator gave a reason this website does not know
+   */
+  readings: Array<{ address: string; link?: string; readAt: string; kind?: string; whyNot?: string }>
+  /** Whether it did not read one of the pages or more */
+  anyNotRead: boolean
   /** The pages it took to list several schemes, each with the words that show it, if it gave any */
   severalSchemes: EvidenceShown[]
 }
@@ -370,7 +386,9 @@ function aiShown(readings: AiReading[], groups: MarkGroup[]): AiShown | undefine
       kind: wasRead(reading)
         ? (PAGE_KINDS[reading.pageKind ?? ''] ?? 'a page of a kind this website does not know')
         : undefined,
+      whyNot: wasRead(reading) ? undefined : WHY_NOT_READ[reading.outcome],
     })),
+    anyNotRead: !readings.every(wasRead),
     severalSchemes: readings
       .filter(reading => wasRead(reading) && reading.pageKind === 'several-schemes')
       .map(reading =>

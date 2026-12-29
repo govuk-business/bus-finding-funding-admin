@@ -697,10 +697,10 @@ describe('a draft', () => {
         ...changes,
       }
     }
-    async function pageFor(draft: Draft) {
+    async function pageFor(draft: Draft, level: 'view' | 'change' = 'view') {
       const validator = new FakeValidator()
       validator.drafts.set(draftId, draft)
-      const agent = await signedInWith(validator, 'view')
+      const agent = await signedInWith(validator, level)
       return (await agent.get(`/drafts/${draftId}`).expect(200)).text
     }
     const words = (html: string) => decoded(html).replace(/\s+/g, ' ')
@@ -737,7 +737,7 @@ describe('a draft', () => {
       const text = words(html)
 
       expect(text).toContain(': the reading did not happen when it was tried on 22 December 2026 at 10:01am')
-      expect(text).toContain('so nothing was suggested from this page. The validator does not say why')
+      expect(text).toContain('so nothing was suggested from this page. Something went wrong.')
       expect(text).toContain('Its AI reader was asked to read them as well, but the reading did not happen')
       expect(text).not.toContain('so did an AI model')
       expect(text).not.toContain('What it suggested is tagged')
@@ -747,13 +747,57 @@ describe('a draft', () => {
 
     it('says which page was read and which was not, when only some were', async () => {
       const other = 'https://www.example.org/who-can-apply'
-      const failed = reading({ address: other, outcome: 'failed', model: null, pageKind: null })
+      const another = 'https://www.example.org/how-to-apply'
+      const busy = reading({ address: other, outcome: 'busy', model: null, pageKind: null })
+      const tooLong = reading({ address: another, outcome: 'page-too-long', model: null, pageKind: null })
 
-      const text = words(await pageFor(withSuggestions({ aiReadings: [reading(), failed] })))
+      const text = words(await pageFor(withSuggestions({ aiReadings: [reading(), busy, tooLong] })))
+      const saidOf = (address: string) => text.split(`${address}</a>: `)[1].split('</li>')[0]
 
       expect(text).toContain('The validator’s code read the pages, and so did an AI model.')
       expect(text).toContain(`${page}</a>: read on 22 December 2026 at 10:01am, as a page about one scheme`)
       expect(text).toContain(`${other}</a>: the reading did not happen when it was tried on`)
+      expect(saidOf(other)).toContain('from this page. The AI service was busy. Check the page again later.')
+      expect(saidOf(another)).toContain('from this page. The page is too long to send to the AI model.')
+      expect(saidOf(page)).not.toContain('did not happen')
+    })
+
+    it.each([
+      ['took-too-long', 'The AI model took too long to answer. Check the page again to retry.'],
+      ['busy', 'The AI service was busy. Check the page again later.'],
+      ['declined', 'The AI model would not read this page. Checking it again is unlikely to help.'],
+      ['cut-short', 'The AI model’s answer was too long to finish. Checking the page again may not help.'],
+      ['page-too-long', 'The page is too long to send to the AI model.'],
+      [
+        'monthly-limit-reached',
+        'This month’s spending limit for AI has been reached. Check the page again next month.',
+      ],
+      ['failed', 'Something went wrong. If it happens again, tell the team that runs the validator.'],
+    ])('says why the page was not read when the reason is %s', async (outcome, why) => {
+      const text = words(
+        await pageFor({ ...aDraft(), aiReadings: [reading({ outcome, model: null, pageKind: null })] }),
+      )
+
+      expect(text).toContain(`so nothing was suggested from this page. ${why}`)
+    })
+
+    it('says only that the reading did not happen when it does not know the reason', async () => {
+      const notRead = reading({ outcome: 'a-new-reason', model: null, pageKind: null })
+
+      const text = words(await pageFor({ ...aDraft(), aiReadings: [notRead] }))
+
+      expect(text).toContain('so nothing was suggested from this page. </li>')
+      expect(text).not.toContain('a-new-reason')
+    })
+
+    it('says how to check a page again only to a person who can, and only where a page was not read', async () => {
+      const again = 'To check a page again, <a class="govuk-link" href="/checks/new">ask for a new check of it</a>.'
+      const notRead = { ...aDraft(), aiReadings: [reading({ outcome: 'busy', model: null, pageKind: null })] }
+
+      expect(words(await pageFor(notRead, 'change'))).toContain(again)
+      expect(words(await pageFor(notRead, 'view'))).not.toContain(again)
+      expect(words(await pageFor({ ...notRead, state: 'approved' }, 'change'))).not.toContain(again)
+      expect(words(await pageFor({ ...aDraft(), aiReadings: [reading()] }, 'change'))).not.toContain(again)
     })
 
     it('still says that a page was read when it does not know the kind of page', async () => {

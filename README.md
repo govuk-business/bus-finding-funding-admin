@@ -270,7 +270,7 @@ The validator has an [AI reader](https://github.com/govuk-business/bus-finding-f
 
 When the validator sends what its AI reader found (`aiReadings` in a draft):
 
-- **On the draft's page**, "How the pages were read" says that an AI model read the pages as well as the validator's code, and for each page when it was read and what kind of page it was taken to be. If the reading of a page did not happen, it says so. The validator does not yet say why.
+- **On the draft's page**, "How the pages were read" says that an AI model read the pages as well as the validator's code, and for each page when it was read and what kind of page it was taken to be. If the reading of a page did not happen, it says so, and why. The words for each reason are in `WHY_NOT_READ` in `server/checks/display.ts`, and the reasons are listed in the validator's README. For a reason it does not know, it says only that the reading did not happen.
 - **Each value it suggested is tagged "Read by AI"**, on the draft's page and beside its question on the review page. It is shown as any other value is: in our own words, such as the sector's name, with the sentence it came from.
 - **Nothing it suggested is filled in or ticked.** The validator never marks a suggestion as clear. The review does not rely on that: `readValue` in `server/checks/review.ts` leaves out a value read only by AI, whatever its mark. So the person gives a value or ticks what the blank means for each of those questions, and the draft cannot be approved until they have.
 - **Where a page says there is no limit**, such as open to all sectors, the page says so with the sentence. That is not an answer either. The person still ticks the box if it is right.

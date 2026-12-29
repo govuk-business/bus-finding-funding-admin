@@ -98,10 +98,13 @@
           {% for reading in draft.ai.readings %}
             <li class="app-break-anywhere">
               {% if reading.link %}<a class="govuk-link" href="{{ reading.link }}" rel="noreferrer noopener">{{ reading.address }}</a>{% else %}{{ reading.address }}{% endif %}:
-              {% if reading.kind %}read on {{ reading.readAt }}, as {{ reading.kind }}{% else %}the reading did not happen when it was tried on {{ reading.readAt }}, so nothing was suggested from this page. The validator does not say why{% endif %}
+              {% if reading.kind %}read on {{ reading.readAt }}, as {{ reading.kind }}{% else %}the reading did not happen when it was tried on {{ reading.readAt }}, so nothing was suggested from this page.{% if reading.whyNot %} {{ reading.whyNot }}{% endif %}{% endif %}
             </li>
           {% endfor %}
         </ul>
+        {% if draft.ai.anyNotRead and draft.waiting and user.level == "change" %}
+          <p class="govuk-body">To check a page again, <a class="govuk-link" href="/checks/new">ask for a new check of it</a>. That makes a new draft, and this one stays as it is.</p>
+        {% endif %}
       {% endif %}
 
       {% include "../../partials/rejectedBefore.njk" %}

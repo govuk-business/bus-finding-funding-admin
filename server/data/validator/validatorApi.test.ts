@@ -134,16 +134,26 @@ describe('the funding validator', () => {
     const { fetchFn, sent } = validatorAnswering(200, { checks: [check] })
     const validator = validatorWith(fetchFn)
 
-    await validator.listChecks()
+    await validator.listChecks('', 1)
     await validator.getCheck(checkId)
     await validator.getDraft(checkId)
 
     expect(sent.map(each => `${each.init.method} ${each.url}`)).toEqual([
-      'GET https://validator.test/v1/checks',
+      'GET https://validator.test/v1/checks?page=1',
       `GET https://validator.test/v1/checks/${checkId}`,
       `GET https://validator.test/v1/drafts/${checkId}`,
     ])
     expect(sent[0]!.init.headers).not.toHaveProperty('X-Requested-By')
+  })
+
+  it('searches the checks, and keeps the search out of messages', async () => {
+    const { fetchFn, sent } = validatorAnswering(200, { checks: [check], total: 26, pages: 2 })
+
+    await validatorWith(fetchFn).listChecks('growth & co', 2)
+    const error = await failure(validatorWith(validatorAnswering(500).fetchFn).listChecks('growth & co', 2))
+
+    expect(sent[0]!.url).toBe('https://validator.test/v1/checks?search=growth+%26+co&page=2')
+    expect(error.message).toBe('The funding validator returned 500: GET /v1/checks')
   })
 
   it.each([404, 400])('gives no check or draft when the validator answers %s', async status => {
@@ -196,7 +206,7 @@ describe('the funding validator', () => {
     [503, 'unavailable'],
     [418, 'unexpected'],
   ])('treats %s as %s', async (status, kind) => {
-    const error = await failure(validatorWith(validatorAnswering(status, 'Not JSON').fetchFn).listChecks())
+    const error = await failure(validatorWith(validatorAnswering(status, 'Not JSON').fetchFn).listChecks('', 1))
 
     expect(error.kind).toBe(kind)
   })
@@ -205,7 +215,7 @@ describe('the funding validator', () => {
     const down = jest.fn().mockRejectedValue(new TypeError('fetch failed')) as unknown as typeof fetch
     const slow = jest.fn().mockRejectedValue(new DOMException('', 'TimeoutError')) as unknown as typeof fetch
 
-    expect(await failure(validatorWith(down).listChecks())).toMatchObject({
+    expect(await failure(validatorWith(down).listChecks('', 1))).toMatchObject({
       kind: 'unavailable',
       message: 'The funding validator could not be reached: GET /v1/checks',
     })
@@ -215,7 +225,7 @@ describe('the funding validator', () => {
   })
 
   it('refuses an answer that is not JSON', async () => {
-    const error = await failure(validatorWith(validatorAnswering(200, '<html>').fetchFn).listChecks())
+    const error = await failure(validatorWith(validatorAnswering(200, '<html>').fetchFn).listChecks('', 1))
 
     expect(error.kind).toBe('unexpected')
   })

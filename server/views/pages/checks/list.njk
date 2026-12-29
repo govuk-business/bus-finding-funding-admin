@@ -2,10 +2,12 @@
 
 {% from "govuk/components/back-link/macro.njk" import govukBackLink %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 
-{% set pageTitle = "Checks of funding pages" %}
+{% set pageTitle = "Checks of funding pages" + (" (page " + page + " of " + pages + ")" if pages > 1) %}
 
 {% block beforeContent %}
   {{ govukBackLink({ text: "Funding admin", href: "/" }) }}
@@ -26,12 +28,42 @@
         {{ govukButton({ text: "Ask for a page to be checked", href: "/checks/new" }) }}
       {% endif %}
 
+      {% if search or total %}
+        <form method="get" action="/checks" novalidate>
+          {{ govukInput({
+              label: { text: "Search by address or name of scheme", classes: "govuk-label--s" },
+              id: "q",
+              name: "q",
+              value: search,
+              type: "search",
+              spellcheck: false,
+              classes: "govuk-!-width-one-half"
+            }) }}
+          {{ govukButton({ text: "Search", classes: "govuk-button--secondary" }) }}
+        </form>
+      {% endif %}
+
+      <p class="govuk-body" role="status">
+        {% if search %}
+          {{ total or "No" }} {{ "check matches" if total == 1 else "checks match" }} &lsquo;{{ search }}&rsquo;.
+          {% if pages > 1 %}Page {{ page }} of {{ pages }}.{% endif %}
+          <a class="govuk-link" href="/checks">Show every check</a>
+        {% elif total %}
+          {{ total }} {{ "check" if total == 1 else "checks" }}, newest first.
+          {% if pages > 1 %}Page {{ page }} of {{ pages }}.{% endif %}
+        {% else %}
+          No pages have been checked yet.
+        {% endif %}
+      </p>
+
       {% if checks | length %}
-        <p class="govuk-body">The latest {{ checks | length }}, newest first. This page does not update by itself: refresh it to see how checks are getting on.</p>
+        <p class="govuk-body">This page does not update by itself: refresh it to see how checks are getting on.</p>
         <table class="govuk-table">
+          <caption class="govuk-table__caption govuk-visually-hidden">Checks</caption>
           <thead class="govuk-table__head">
             <tr class="govuk-table__row">
               <th scope="col" class="govuk-table__header">Page</th>
+              <th scope="col" class="govuk-table__header">Scheme</th>
               <th scope="col" class="govuk-table__header">State</th>
               <th scope="col" class="govuk-table__header">Asked for by</th>
               <th scope="col" class="govuk-table__header">When</th>
@@ -42,6 +74,7 @@
             {% for check in checks %}
               <tr class="govuk-table__row">
                 <td class="govuk-table__cell app-break-anywhere"><a class="govuk-link" href="/checks/{{ check.id | urlencode }}">{{ check.address }}</a></td>
+                <td class="govuk-table__cell app-break-anywhere">{{ check.scheme }}</td>
                 <td class="govuk-table__cell">{{ govukTag({ text: check.state.text, classes: "govuk-tag--" + check.state.colour }) }}</td>
                 <td class="govuk-table__cell">{{ check.requestedBy }}</td>
                 <td class="govuk-table__cell">{{ check.requestedAt }}</td>
@@ -52,8 +85,7 @@
             {% endfor %}
           </tbody>
         </table>
-      {% else %}
-        <p class="govuk-body">No pages have been checked yet.</p>
+        {% if pagination %}{{ govukPagination(pagination) }}{% endif %}
       {% endif %}
     </div>
   </div>

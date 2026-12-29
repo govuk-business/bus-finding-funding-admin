@@ -1,7 +1,11 @@
 import isSecureAddress from '../../checks/addresses'
+import { draftName } from '../../checks/display'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
 import type { Answers, Check, CheckList, Draft } from './types'
+
+/** The most checks on one page of the list, as in the validator */
+export const PAGE_SIZE = 25
 
 /**
  * A made-up funding validator for the tests. It keeps the checks asked for, newest first, and the drafts it is given.
@@ -42,20 +46,31 @@ export default class FakeValidator implements Validator {
     return check
   }
 
-  async listChecks(): Promise<CheckList> {
+  async listChecks(search: string, page: number): Promise<CheckList> {
     this.failIfAsked()
-    return { checks: this.checks.map(check => this.withDraftState(check)) }
+    if (!(page >= 1) || search.includes('\0')) {
+      throw new ValidatorError('not-allowed', 'The funding validator returned 400')
+    }
+    const wanted = search.toLowerCase()
+    const found = this.checks
+      .map(check => this.withDraft(check))
+      .filter(check => [check.address, check.schemeName].some(text => text?.toLowerCase().includes(wanted)))
+    return {
+      checks: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+      total: found.length,
+      pages: Math.ceil(found.length / PAGE_SIZE),
+    }
   }
 
   async getCheck(id: string): Promise<Check | undefined> {
     this.failIfAsked()
     const found = this.checks.find(check => check.id === id)
-    return found && this.withDraftState(found)
+    return found && this.withDraft(found)
   }
 
-  private withDraftState(check: Check): Check {
-    const state = check.draftId ? this.drafts.get(check.draftId)?.state : undefined
-    return state ? { ...check, draftState: state } : check
+  private withDraft(check: Check): Check {
+    const draft = check.draftId ? this.drafts.get(check.draftId) : undefined
+    return draft ? { ...check, draftState: draft.state, schemeName: draftName(draft) } : check
   }
 
   async getDraft(id: string): Promise<Draft | undefined> {

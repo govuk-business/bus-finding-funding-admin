@@ -12,6 +12,8 @@ export interface ValidatorApiSettings {
 interface Call {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   path: string
+  /** What is searched for, and the like. Kept apart from the path, which goes in messages */
+  query?: Record<string, string>
   body?: unknown
   /** The staff reference of the person asking for a check, or deciding about a draft */
   requestedBy?: string
@@ -34,8 +36,9 @@ export default class ValidatorApi implements Validator {
     return (await this.call<Check>({ method: 'POST', path: '/v1/checks', body: { address, draftId }, requestedBy }))!
   }
 
-  async listChecks(): Promise<CheckList> {
-    return (await this.call<CheckList>({ method: 'GET', path: '/v1/checks' }))!
+  async listChecks(search: string, page: number): Promise<CheckList> {
+    const query = { ...(search && { search }), page: String(page) }
+    return (await this.call<CheckList>({ method: 'GET', path: '/v1/checks', query }))!
   }
 
   async getCheck(id: string): Promise<Check | undefined> {
@@ -119,8 +122,9 @@ export default class ValidatorApi implements Validator {
   private async call<T>(call: Call): Promise<T | undefined> {
     // What is called, for messages. Without an ID
     const what = `${call.method} ${call.path.replace(/(\/v1\/(checks|drafts))\/[^/]+/, '$1/(id)')}`
+    const query = call.query ? `?${new URLSearchParams(call.query)}` : ''
     try {
-      const res = await this.fetchFn(`${this.baseUrl}${call.path}`, {
+      const res = await this.fetchFn(`${this.baseUrl}${call.path}${query}`, {
         method: call.method,
         headers: this.headers(call),
         body: call.body === undefined ? undefined : JSON.stringify(call.body),

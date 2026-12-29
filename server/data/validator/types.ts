@@ -20,10 +20,17 @@ export interface Check {
   draftId?: string
   /** Where that draft has got to: whether a person still has to decide about it, or what they decided */
   draftState?: DraftState
+  /** The name of that draft's scheme, once there is one: what a person gave, or else what was read */
+  schemeName?: string
 }
 
+/** One page of the list of checks */
 export interface CheckList {
   checks: Check[]
+  /** How many checks there are on all the pages */
+  total: number
+  /** How many pages there are, or 0 if there are no checks */
+  pages: number
 }
 
 export type Mark = 'clear' | 'unclear' | 'page-does-not-say' | 'for-person-to-decide'

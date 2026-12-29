@@ -8,13 +8,10 @@ import { canDeleteDraft, checkShown, draftName, draftShown } from '../checks/dis
 import logger from '../../logger'
 import type { FieldError } from '../schemes/form'
 import { needs } from '../signIn/levels'
-import pagination from '../utils/pagination'
+import pagination, { listAddress, listWanted } from '../utils/pagination'
 
 /** The longest address that is taken. The validator takes no more */
 const LONGEST_ADDRESS = 2048
-
-/** The longest search that is taken. Written in an address it can be nine times as long, and a server takes only so much */
-const LONGEST_SEARCH = 500
 
 /** An ID as the validator writes one. Anything else cannot be a check or a draft */
 export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -27,20 +24,6 @@ function addressProblem(address: string): string | undefined {
     return 'Enter an address that starts with https://, such as https://www.example.org/growth-grant'
   }
   return undefined
-}
-
-/** What is searched for in the list of checks, and which page of it. Anything that is not a page number is the first */
-function listWanted(req: Request): { search: string; page: number } {
-  const { q, page } = req.query
-  // The validator refuses the character with code 0, which is in no text
-  const search = typeof q === 'string' ? q.replaceAll('\0', '').trim().slice(0, LONGEST_SEARCH) : ''
-  return { search, page: typeof page === 'string' && /^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1 }
-}
-
-/** The address of a page of the list of checks, which keeps the search */
-function listAddress(search: string, page: number): string {
-  const query = new URLSearchParams({ ...(search && { q: search }), ...(page > 1 && { page: String(page) }) })
-  return query.size ? `/checks?${query}` : '/checks'
 }
 
 /** How long to wait, in words, such as "12 minutes" */
@@ -156,7 +139,7 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
     const { checks, total, pages } = await validator.listChecks(search, page)
     // There can be fewer pages than when the link was made
     if (page > 1 && page > pages) {
-      res.redirect(303, listAddress(search, Math.max(pages, 1)))
+      res.redirect(303, listAddress('/checks', search, Math.max(pages, 1)))
       return
     }
     // Said once, on the list shown after it is deleted
@@ -169,7 +152,7 @@ export default function checkRoutes(validator: Validator, { fundingData }: Servi
       total,
       page,
       pages,
-      pagination: pagination('Checks', page, pages, number => listAddress(search, number)),
+      pagination: pagination('Checks', page, pages, number => listAddress('/checks', search, number)),
     })
   })
 

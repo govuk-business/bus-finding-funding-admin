@@ -4,7 +4,7 @@ import FakeFundingData from '../data/fundingData/fakeFundingData'
 import FundingDataError from '../data/fundingData/fundingDataError'
 import { exampleSchemes } from '../data/fundingData/exampleData'
 import type { Scheme } from '../data/fundingData/types'
-import { MOST_LISTED } from './schemes'
+import { PAGE_SIZE } from './schemes'
 import { appWithAllRoutes, resetConfig, signedInAs } from './testutils/appSetup'
 
 beforeEach(() => {
@@ -35,6 +35,7 @@ describe('finding a scheme', () => {
     names.forEach(name => expect(decoded(page.text)).toContain(name))
     expect(page.text).toContain(`${names.length} schemes, open and closed.`)
     expect(page.text).toContain('Loaded from a workbook (one-platform-workbook)')
+    expect(page.text).toMatch(/<a href="\/" class="govuk-back-link">Funding admin</)
     const places = [...names].sort((a, b) => a.localeCompare(b, 'en-GB')).map(name => decoded(page.text).indexOf(name))
     expect(places).toEqual([...places].sort((a, b) => a - b))
   })
@@ -57,7 +58,7 @@ describe('finding a scheme', () => {
   it('says when nothing matches', async () => {
     const { agent } = await signedInWith()
     const page = await agent.get('/schemes').query({ q: 'nothing like this' }).expect(200)
-    expect(page.text).toContain('0 schemes match')
+    expect(page.text).toContain('No schemes match')
     expect(page.text).not.toContain('<table')
   })
 
@@ -67,16 +68,79 @@ describe('finding a scheme', () => {
     expect(page.text).not.toContain('<script>alert(1)')
   })
 
-  it(`lists no more than ${MOST_LISTED}, and asks the person to search`, async () => {
-    const many: Scheme[] = Array.from({ length: MOST_LISTED + 1 }, (_, place) => ({
-      ...exampleSchemes()[0],
-      id: `scheme_${String(place).padStart(3, '0')}`,
-      name: `Scheme ${String(place).padStart(3, '0')}`,
-    }))
-    const { agent } = await signedInWith(new FakeFundingData(many))
-    const page = await agent.get('/schemes').expect(200)
-    expect(page.text).toContain(`Only the first ${MOST_LISTED} are shown`)
-    expect(page.text).not.toContain(`/schemes/scheme_${MOST_LISTED}"`)
+  it('finds a scheme by part of its provider, and shows the provider', async () => {
+    const { agent } = await signedInWith()
+    const [first, second] = exampleSchemes()
+
+    const page = await agent
+      .get('/schemes')
+      .query({ q: first.provider.slice(8).toUpperCase() })
+      .expect(200)
+
+    expect(page.text).toContain('1 scheme matches')
+    expect(decoded(page.text)).toContain(`<td class="govuk-table__cell">${first.provider}</td>`)
+    expect(page.text).not.toContain(`/schemes/${second.id}"`)
+  })
+
+  describe('in pages', () => {
+    /** 60 schemes from one provider and one from another, in order of name from "Scheme 00" */
+    const many = (): Scheme[] =>
+      Array.from({ length: 61 }, (_, place) => ({
+        ...exampleSchemes()[0],
+        id: `scheme_${String(place).padStart(2, '0')}`,
+        name: `Scheme ${String(place).padStart(2, '0')}`,
+        provider: place === 60 ? 'Another Provider' : 'Many & Co',
+      }))
+    const idsIn = (text: string) => [...text.matchAll(/href="\/schemes\/(scheme_\d+)"/g)].map(([, id]) => id)
+
+    it('has every scheme on one of them, in order', async () => {
+      const { agent } = await signedInWith(new FakeFundingData(many()))
+
+      const pages = await Promise.all(
+        ['', '?page=2', '?page=3'].map(query => agent.get(`/schemes${query}`).expect(200)),
+      )
+
+      expect(pages.map(({ text }) => idsIn(text).length)).toEqual([PAGE_SIZE, PAGE_SIZE, 11])
+      expect(pages.flatMap(({ text }) => idsIn(text))).toEqual(many().map(scheme => scheme.id))
+      expect(pages[0].text).toMatch(/61 schemes, open and closed\.\s*Page 1 of 3\./)
+      expect(pages[0].text).toContain('href="/schemes?page=2"')
+      expect(pages[1].text).toContain('Find a scheme (page 2 of 3)')
+    })
+
+    it('keeps the search on every page', async () => {
+      const { agent } = await signedInWith(new FakeFundingData(many()))
+
+      const first = await agent.get('/schemes').query({ q: 'many & co' }).expect(200)
+      const second = await agent.get('/schemes?q=many+%26+co&page=2').expect(200)
+
+      expect(first.text).toContain('60 schemes match')
+      expect(first.text).toContain('href="/schemes?q=many+%26+co&amp;page=2"')
+      expect(second.text).toContain('value="many &amp; co"')
+      expect(idsIn(second.text)[0]).toBe('scheme_25')
+    })
+
+    it.each([
+      ['?page=9', '/schemes?page=3'],
+      ['?q=another&page=2', '/schemes?q=another'],
+      ['?q=nothing&page=2', '/schemes?q=nothing'],
+    ])('goes to the last page there is for one after it: %s', async (query, last) => {
+      const { agent } = await signedInWith(new FakeFundingData(many()))
+
+      await agent.get(`/schemes${query}`).expect(303).expect('Location', last)
+      await agent.get(last).expect(200)
+    })
+
+    it.each(['?page=0', '?page=two', '?page=1&page=2'])('shows the first for what makes no sense: %s', async query => {
+      const { agent } = await signedInWith(new FakeFundingData(many()))
+
+      expect(idsIn((await agent.get(`/schemes${query}`).expect(200)).text)[0]).toBe('scheme_00')
+    })
+
+    it('has no links to pages when there is only one', async () => {
+      const { agent } = await signedInWith()
+
+      expect((await agent.get('/schemes').expect(200)).text).not.toContain('govuk-pagination')
+    })
   })
 
   it('says the funding data cannot be reached if the API is down', async () => {

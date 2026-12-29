@@ -24,12 +24,22 @@ export interface Check {
   schemeName?: string
 }
 
-/** One page of the list of checks */
-export interface CheckList {
+/** A draft with every check for it, or one check that has no draft */
+export interface CheckGroup {
+  draftId?: string
+  draftState?: DraftState
+  /** The name of the draft's scheme, once there is one */
+  schemeName?: string
+  /** In the order they were asked for. Some may not have ended, and the pages of some may not have been read */
   checks: Check[]
-  /** How many checks there are on all the pages */
+}
+
+/** One page of the list of checks, grouped by draft */
+export interface CheckGroupList {
+  groups: CheckGroup[]
+  /** How many groups there are on all the pages */
   total: number
-  /** How many pages there are, or 0 if there are no checks */
+  /** How many pages there are, or 0 if there are no groups */
   pages: number
 }
 

@@ -1,7 +1,7 @@
 import { currentRequestId } from '../../utils/requestContext'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
-import type { Answers, Check, CheckList, Draft } from './types'
+import type { Answers, Check, CheckGroupList, Draft } from './types'
 
 export interface ValidatorApiSettings {
   url: string
@@ -36,9 +36,9 @@ export default class ValidatorApi implements Validator {
     return (await this.call<Check>({ method: 'POST', path: '/v1/checks', body: { address, draftId }, requestedBy }))!
   }
 
-  async listChecks(search: string, page: number): Promise<CheckList> {
+  async listChecksByDraft(search: string, page: number): Promise<CheckGroupList> {
     const query = { ...(search && { search }), page: String(page) }
-    return (await this.call<CheckList>({ method: 'GET', path: '/v1/checks', query }))!
+    return (await this.call<CheckGroupList>({ method: 'GET', path: '/v1/checks/by-draft', query }))!
   }
 
   async getCheck(id: string): Promise<Check | undefined> {
@@ -121,7 +121,7 @@ export default class ValidatorApi implements Validator {
 
   private async call<T>(call: Call): Promise<T | undefined> {
     // What is called, for messages. Without an ID
-    const what = `${call.method} ${call.path.replace(/(\/v1\/(checks|drafts))\/[^/]+/, '$1/(id)')}`
+    const what = `${call.method} ${call.path.replace(/(\/v1\/(checks|drafts))\/(?!by-draft$)[^/]+/, '$1/(id)')}`
     const query = call.query ? `?${new URLSearchParams(call.query)}` : ''
     try {
       const res = await this.fetchFn(`${this.baseUrl}${call.path}${query}`, {

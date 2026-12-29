@@ -98,7 +98,7 @@ export interface AiItem {
 export interface AiReading {
   address: string
   fetchedAt: string
-  /** `read`, or `failed` if the reading did not happen. The draft is then built from what code read alone */
+  /** `read`, or why the reading did not happen, such as `took-too-long`. The validator's README lists the reasons. The draft is then built from what code read alone */
   outcome: string
   /** When it was asked */
   readAt: string

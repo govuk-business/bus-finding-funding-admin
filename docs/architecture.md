@@ -124,7 +124,7 @@ sequenceDiagram
 - The page says the same thing, as quickly, whether or not the address is on the list, so it cannot be used to find out who is.
 - The code works once, for 10 minutes, and only in the browser that asked for it. Only a fingerprint of it is kept.
 - The session in Redis holds the person's reference from the list and a fingerprint of their address, never the address. On every page, the website looks the reference up in the list and checks the fingerprint. Taking a person off the list ends their access at once, even though their session is still in Redis.
-- There are two levels. **View** can find schemes and see them, and see checks of funding pages and their drafts. **Change** can also add, change and close schemes, load a workbook, see the history, ask for a page to be checked, and review, approve or reject a draft. Every route says which level it needs, and a test fails if one does not.
+- There are two levels. **View** can find schemes and see them, and see checks of funding pages and their drafts. **Change** can also add, change and close schemes, load a workbook, see the history, ask for a page to be checked, review, approve or reject a draft, and delete a check or a draft. Every route says which level it needs, and a test fails if one does not.
 - All of this is in `server/signIn`, so that a sign-in service can replace it on AWS without the pages changing.
 
 ## The scheme data

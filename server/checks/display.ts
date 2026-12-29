@@ -64,6 +64,18 @@ function stateShown({ state, draftState }: Check): { text: string; colour: strin
   return STATES[state] ?? { text: state, colour: 'grey' }
 }
 
+/** Whether a draft can be deleted. An approved one is the record of who approved a scheme, so it stays */
+export const canDeleteDraft = (state: string | undefined) => state === 'waiting-for-review' || state === 'rejected'
+
+/** Where to delete what a check in the list stands for: its draft once its page is read, or itself if it could not be */
+function deleteAddress({ id, state, draftId, draftState }: Check): string | undefined {
+  if (state === 'could-not-be-checked') return `/checks/${encodeURIComponent(id)}/delete`
+  if (state === 'ready-for-review' && draftId && canDeleteDraft(draftState)) {
+    return `/drafts/${encodeURIComponent(draftId)}/delete`
+  }
+  return undefined
+}
+
 /** The marks, in the order a person should look at them, with a heading and what each means */
 const MARKS: Array<{ mark: Mark; heading: string; about: string }> = [
   {
@@ -94,6 +106,8 @@ export interface CheckShown {
   /** Whether it has not ended yet */
   underWay: boolean
   couldNotBeChecked: boolean
+  /** The page that deletes it, or its draft, if it can be deleted */
+  deleteAddress?: string
 }
 
 export function checkShown(check: Check): CheckShown {
@@ -110,6 +124,7 @@ export function checkShown(check: Check): CheckShown {
     addingTo: check.state === 'ready-for-review' ? undefined : check.draftId,
     underWay: check.state === 'waiting' || check.state === 'being-checked',
     couldNotBeChecked: check.state === 'could-not-be-checked',
+    deleteAddress: deleteAddress(check),
   }
 }
 
@@ -286,6 +301,7 @@ export interface DraftShown {
   state: string
   /** Whether it is still waiting for review */
   waiting: boolean
+  canDelete: boolean
   /** Whether it is approved, but not yet known to be published */
   beingPublished: boolean
   /** What a person decided, if they have */
@@ -400,6 +416,7 @@ export function draftShown(draft: Draft, lists: Lists): DraftShown {
     name: draftName(draft),
     state: DRAFT_STATES[draft.state] ?? draft.state,
     waiting: draft.state === 'waiting-for-review',
+    canDelete: canDeleteDraft(draft.state),
     beingPublished: draft.state === 'being-published',
     decision: draft.decision
       ? {

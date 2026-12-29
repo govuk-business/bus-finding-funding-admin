@@ -10,7 +10,7 @@ export interface ValidatorApiSettings {
 }
 
 interface Call {
-  method: 'GET' | 'POST' | 'PUT'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   path: string
   body?: unknown
   /** The staff reference of the person asking for a check, or deciding about a draft */
@@ -47,7 +47,11 @@ export default class ValidatorApi implements Validator {
   }
 
   async saveAnswers(id: string, version: number, answers: Answers): Promise<void> {
-    await this.call({ method: 'PUT', path: `/v1/drafts/${encodeURIComponent(id)}/answers`, body: { version, answers } })
+    await this.call({
+      method: 'PUT',
+      path: `/v1/drafts/${encodeURIComponent(id)}/answers`,
+      body: { version, answers },
+    })
   }
 
   async approveDraft(id: string, version: number, schemeId: string, decidedBy: string): Promise<number> {
@@ -67,8 +71,31 @@ export default class ValidatorApi implements Validator {
     await this.decide(id, 'reject', { version, reason }, decidedBy)
   }
 
+  async deleteCheck(id: string): Promise<boolean> {
+    return this.delete(`/v1/checks/${encodeURIComponent(id)}`)
+  }
+
+  async deleteDraft(id: string): Promise<boolean> {
+    return this.delete(`/v1/drafts/${encodeURIComponent(id)}`)
+  }
+
+  private async delete(path: string): Promise<boolean> {
+    try {
+      await this.call({ method: 'DELETE', path })
+      return true
+    } catch (error) {
+      if (error instanceof ValidatorError && error.kind === 'not-found') return false
+      throw error
+    }
+  }
+
   private async decide<T>(id: string, decision: string, body: unknown, requestedBy?: string): Promise<T | undefined> {
-    return this.call<T>({ method: 'POST', path: `/v1/drafts/${encodeURIComponent(id)}/${decision}`, body, requestedBy })
+    return this.call<T>({
+      method: 'POST',
+      path: `/v1/drafts/${encodeURIComponent(id)}/${decision}`,
+      body,
+      requestedBy,
+    })
   }
 
   private headers(call: Call): Record<string, string> {
@@ -112,8 +139,8 @@ export default class ValidatorApi implements Validator {
         await res.body?.cancel()
         return undefined
       }
-      // For a check, a 409 says why the page cannot be added
-      if (res.status === 409 && call.path.startsWith('/v1/drafts/')) {
+      // For a check, a 409 says why the page cannot be added. When deleting, it says why not
+      if (res.status === 409 && call.path.startsWith('/v1/drafts/') && call.method !== 'DELETE') {
         await res.body?.cancel()
         throw new ValidatorError('changed', `The funding validator returned 409: ${what}`)
       }
@@ -154,6 +181,8 @@ export default class ValidatorApi implements Validator {
       case 401:
       case 403:
         return new ValidatorError('refused', message)
+      case 404:
+        return new ValidatorError('not-found', message)
       case 429: {
         // Whole seconds. Without the header, or with anything else, the page says to wait an hour
         const sent = res.headers.get('Retry-After')?.trim() ?? ''

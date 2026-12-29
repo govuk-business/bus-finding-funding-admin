@@ -877,3 +877,174 @@ describe('a draft', () => {
     expect(text).not.toContain('May help to decide')
   })
 })
+
+describe('deleting', () => {
+  const failedId = '1a2b3c4d-0000-4000-8000-000000000003'
+  const aFailedCheck = (changes: Partial<Check> = {}) =>
+    aCheck({ id: failedId, address: 'https://gone.example.org/', state: 'could-not-be-checked', ...changes })
+
+  function validatorHolding(state: Draft['state'] = 'waiting-for-review') {
+    const validator = new FakeValidator()
+    validator.drafts.set(draftId, { ...aDraft(), state })
+    validator.checks.push(aCheck(), aFailedCheck({ draftId: undefined }))
+    return validator
+  }
+
+  it('is offered to the change level, in the list and on the page of what can be deleted', async () => {
+    const agent = await signedInWith(validatorHolding())
+
+    const list = (await agent.get('/checks').expect(200)).text
+    expect(list).toContain(`href="/drafts/${draftId}/delete"`)
+    expect(list).toContain(`href="/checks/${failedId}/delete"`)
+    expect((await agent.get(`/checks/${failedId}`).expect(200)).text).toContain(`href="/checks/${failedId}/delete"`)
+    expect((await agent.get(`/drafts/${draftId}`).expect(200)).text).toContain(`href="/drafts/${draftId}/delete"`)
+  })
+
+  it('is not for someone who can only view', async () => {
+    const validator = validatorHolding()
+    const agent = await signedInWith(validator, 'view')
+
+    const list = (await agent.get('/checks').expect(200)).text
+    expect(list).not.toContain('/delete"')
+    expect((await agent.get(`/checks/${failedId}`).expect(200)).text).not.toContain('/delete"')
+    expect((await agent.get(`/drafts/${draftId}`).expect(200)).text).not.toContain('/delete"')
+    await agent.get(`/drafts/${draftId}/delete`).expect(403)
+    await agent.get(`/checks/${failedId}/delete`).expect(403)
+    const token = csrfTokenIn(list)
+    await agent.post(`/drafts/${draftId}/delete`).type('form').send({ _csrf: token }).expect(403)
+    await agent.post(`/checks/${failedId}/delete`).type('form').send({ _csrf: token }).expect(403)
+    expect(validator.checks).toHaveLength(2)
+    validator.drafts.set(draftId, { ...aDraft(), state: 'rejected' })
+    expect((await agent.get(`/drafts/${draftId}`).expect(200)).text).not.toContain('/delete"')
+  })
+
+  it('asks first, then deletes a draft with its pages, and says so once', async () => {
+    const validator = validatorHolding()
+    const agent = await signedInWith(validator)
+
+    const asked = await agent.get(`/drafts/${draftId}/delete`).expect(200)
+    expect(asked.text).toContain('Delete the draft: Growth Grant')
+    expect(asked.text).toContain(page)
+    expect(asked.text).not.toContain('The reason it was rejected')
+    expect(validator.drafts.size).toBe(1)
+
+    await agent
+      .post(`/drafts/${draftId}/delete`)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(asked.text) })
+      .expect(303)
+      .expect('Location', '/checks')
+
+    expect(validator.drafts.size).toBe(0)
+    expect(validator.checks.map(check => check.id)).toEqual([failedId])
+    expect(logger.info).toHaveBeenCalledWith({ 'user.id': 'test-change' }, `Deleted a draft: ${draftId}`)
+    expect((await agent.get('/checks').expect(200)).text).toContain('The draft is deleted')
+    expect((await agent.get('/checks').expect(200)).text).not.toContain('The draft is deleted')
+  })
+
+  it('deletes a check whose page could not be read, and leaves the drafts', async () => {
+    const validator = validatorHolding()
+    const agent = await signedInWith(validator)
+
+    const asked = await agent.get(`/checks/${failedId}/delete`).expect(200)
+    expect(asked.text).toContain('https://gone.example.org/')
+    await agent
+      .post(`/checks/${failedId}/delete`)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(asked.text) })
+      .expect(303)
+
+    expect(validator.checks.map(check => check.id)).toEqual([aCheck().id])
+    expect(validator.drafts.size).toBe(1)
+    expect((await agent.get('/checks').expect(200)).text).toContain('The check is deleted')
+  })
+
+  it('says that the reason goes too when the draft was rejected', async () => {
+    const agent = await signedInWith(validatorHolding('rejected'))
+
+    expect((await agent.get(`/drafts/${draftId}`).expect(200)).text).toContain(`href="/drafts/${draftId}/delete"`)
+    const asked = await agent.get(`/drafts/${draftId}/delete`).expect(200)
+    expect(asked.text).toContain('The reason it was rejected is deleted too')
+  })
+
+  it.each(['being-published', 'approved'] as const)('is not offered or done for a draft that is %s', async state => {
+    const validator = validatorHolding(state)
+    const agent = await signedInWith(validator)
+
+    const list = (await agent.get('/checks').expect(200)).text
+    expect(list).not.toContain(`href="/drafts/${draftId}/delete"`)
+    expect((await agent.get(`/drafts/${draftId}`).expect(200)).text).not.toContain('/delete"')
+    await agent.get(`/drafts/${draftId}/delete`).expect(303).expect('Location', `/drafts/${draftId}`)
+    await agent
+      .post(`/drafts/${draftId}/delete`)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(list) })
+      .expect(303)
+      .expect('Location', `/drafts/${draftId}`)
+    expect(validator.drafts.size).toBe(1)
+  })
+
+  it('is not done for a check that has not ended or whose page was read', async () => {
+    const validator = validatorHolding()
+    validator.checks.push(aCheck({ id: '1a2b3c4d-0000-4000-8000-000000000004', state: 'waiting', draftId: undefined }))
+    const agent = await signedInWith(validator)
+
+    const token = csrfTokenIn((await agent.get('/checks').expect(200)).text)
+    const refusedFor = async ({ id }: Check) => {
+      await agent.get(`/checks/${id}/delete`).expect(303).expect('Location', `/checks/${id}`)
+      const sent = agent.post(`/checks/${id}/delete`).type('form').send({ _csrf: token })
+      await sent.expect(303).expect('Location', `/checks/${id}`)
+    }
+
+    await refusedFor(validator.checks[0]!)
+    await refusedFor(validator.checks[2]!)
+
+    expect(validator.checks).toHaveLength(3)
+  })
+
+  it.each([
+    ['check', `/checks/${failedId}/delete`],
+    ['draft', `/drafts/${draftId}/delete`],
+  ])('goes back to the list when someone else has just deleted the %s, and does not claim it', async (what, path) => {
+    const validator = validatorHolding()
+    const agent = await signedInWith(validator)
+    const asked = await agent.get(path).expect(200)
+    validator.drafts.clear()
+    validator.checks.splice(0)
+
+    await agent
+      .post(path)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(asked.text) })
+      .expect(303)
+      .expect('Location', '/checks')
+
+    expect((await agent.get('/checks').expect(200)).text).toContain(`The ${what} is deleted`)
+    expect(logger.info).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('Deleted a'))
+  })
+
+  it('says why the validator would not, and deletes nothing', async () => {
+    const validator = validatorHolding()
+    validator.checks.push(aFailedCheck({ id: '1a2b3c4d-0000-4000-8000-000000000005', state: 'waiting', draftId }))
+    const agent = await signedInWith(validator)
+    const asked = await agent.get(`/drafts/${draftId}/delete`).expect(200)
+
+    const refused = await agent
+      .post(`/drafts/${draftId}/delete`)
+      .type('form')
+      .send({ _csrf: csrfTokenIn(asked.text) })
+      .expect(409)
+
+    expect(refused.text).toContain('It has not been deleted: A page is still being checked for the draft')
+    expect(validator.drafts.size).toBe(1)
+    expect((await agent.get('/checks').expect(200)).text).not.toContain('is deleted')
+  })
+
+  it('gives "Page not found" for what is not there', async () => {
+    const agent = await signedInWith(new FakeValidator())
+
+    await agent.get(`/checks/${failedId}/delete`).expect(404)
+    await agent.get(`/drafts/${draftId}/delete`).expect(404)
+    await agent.get('/drafts/not-an-id/delete').expect(404)
+  })
+})

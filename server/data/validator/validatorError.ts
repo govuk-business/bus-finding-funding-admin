@@ -7,16 +7,19 @@ import LoggableError from '../../utils/loggableError'
  * - not-allowed: the validator would not take what was sent, for the reason in `detail`, such as an address that is not a
  *   secure web address, or a scheme ID that another draft has
  * - changed: the draft has changed since the person read it, or has been decided, so nothing was saved
+ * - not-found: there is no such check or draft, for example because someone has just deleted it
  * - too-many: the person has asked for too many checks in the last hour. `retryAfterSeconds` says how long to wait
  * - unexpected: the validator answered in a way the website does not expect. A mistake in the website
  */
-export type ValidatorErrorKind = 'unavailable' | 'refused' | 'not-allowed' | 'changed' | 'too-many' | 'unexpected'
+export type ValidatorErrorKind =
+  'unavailable' | 'refused' | 'not-allowed' | 'changed' | 'not-found' | 'too-many' | 'unexpected'
 
 const STATUS: Record<ValidatorErrorKind, number> = {
   unavailable: 503,
   refused: 500,
   'not-allowed': 400,
   changed: 409,
+  'not-found': 404,
   'too-many': 429,
   unexpected: 500,
 }

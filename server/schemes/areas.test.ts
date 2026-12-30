@@ -4,6 +4,13 @@ import { areasTyped } from './areas'
 type Area = Lists['areas'][number]
 const area = (code: string, name: string, level: Area['level'] = 'local-authority', districts?: string[]) =>
   ({ code, name, level, ...(districts ? { districts } : {}) }) as Area
+type Group = Lists['areaGroups'][number]
+const group = (code: string, name: string, kind: Group['kind'], localAuthorities: string[]): Group => ({
+  code,
+  name,
+  kind,
+  localAuthorities,
+})
 
 const lists = {
   areas: [
@@ -37,6 +44,19 @@ const lists = {
     area('S12000033', 'Aberdeen City'),
     area('S12000034', 'Aberdeenshire'),
     area('S12000036', 'City of Edinburgh'),
+    area('E08000012', 'Liverpool'),
+    area('E06000006', 'Halton'),
+  ],
+  areaGroups: [
+    group('E47000002', 'South Yorkshire', 'combined-authority', ['E08000038', 'E08000039']),
+    group('E11000003', 'South Yorkshire', 'metropolitan-county', ['E08000038', 'E08000039']),
+    group('E47000004', 'Liverpool City Region', 'combined-authority', ['E06000006', 'E08000012']),
+    group('E11000002', 'Merseyside', 'metropolitan-county', ['E08000012']),
+    group('E47000007', 'West Midlands', 'combined-authority', ['E08000025']),
+    group('E11000005', 'West Midlands', 'metropolitan-county', ['E08000025']),
+    // As Lancashire is: the county's districts, and a city beside it
+    group('E47000018', 'Derbyshire', 'combined-authority', ['E07000032', 'E07000033', 'E06000015']),
+    group('E47000098', 'Emptyshire and Nowhere', 'combined-authority', []),
   ],
 } as Lists
 
@@ -114,7 +134,42 @@ describe('the areas typed on a form', () => {
     expect(codes('Derby City Council')).toEqual(['E06000015'])
   })
 
-  it.each(['E12000005', 'West Midlands', 'west midlands', 'E12000005 West Midlands'])(
+  it.each([
+    ['South Yorkshire', ['E08000038', 'E08000039']],
+    ['the south yorkshire mayoral combined authority', ['E08000038', 'E08000039']],
+    ['South Yorkshire Combined County Authority', ['E08000038', 'E08000039']],
+    ['South Yorkshire metropolitan county', ['E08000038', 'E08000039']],
+    ['E47000002', ['E08000038', 'E08000039']],
+    ['E11000003 South Yorkshire', ['E08000038', 'E08000039']],
+    ['South Yorkshire, Sheffield, Leeds', ['E08000038', 'E08000039', 'E08000035']],
+    ['Liverpool City Region Combined Authority', ['E06000006', 'E08000012']],
+    ['Merseyside', ['E08000012']],
+    ['South Yorkshire Mayoral Strategic Authority', ['E08000038', 'E08000039']],
+    ['Derbyshire', ['E07000032', 'E07000033']],
+    ['Derbyshire Combined County Authority', ['E07000032', 'E07000033', 'E06000015']],
+  ])('takes the group of councils in %j as its councils', (text, councils) => {
+    expect(typed(text)).toEqual({
+      countries: [],
+      regions: [],
+      localAuthorities: councils,
+      problems: [],
+      moreProblems: 0,
+    })
+  })
+
+  it.each([
+    'West Midlands Combined Authority',
+    'West Midlands metropolitan county',
+    'E47000007',
+    'E47000007 West Midlands',
+    'E47000007 West Midlands Combined Authority',
+    'The West Midlands Combined Authority',
+    'E11000005 West Midlands',
+  ])('takes %j as the councils in the group, not the region with the same name', text => {
+    expect(typed(text)).toMatchObject({ regions: [], localAuthorities: ['E08000025'], problems: [] })
+  })
+
+  it.each(['E12000005', 'West Midlands', 'west midlands', 'The West Midlands', 'E12000005 The West Midlands'])(
     'takes %j as the region',
     text => {
       expect(typed(text)).toEqual({
@@ -152,12 +207,42 @@ describe('the areas typed on a form', () => {
     ['Sheffeild', 'Sheffeild is not on the list. Did you mean Sheffield?'],
     ['Newcastle', 'Newcastle is not on the list. Did you mean Newcastle upon Tyne or Newcastle-under-Lyme?'],
     ['Hull', 'Hull is not on the list. Did you mean Kingston upon Hull, City of?'],
-    ['South Yorkshire', 'South Yorkshire is not on the list. Check the spelling, or use its code'],
+    ['South Yorksire', 'South Yorksire is not on the list. Did you mean South Yorkshire?'],
+    ['West Midands', 'West Midands is not on the list. Did you mean West Midlands?'],
     [
-      'West Midlands Combined Authority',
-      'West Midlands Combined Authority is not on the list. Check the spelling, or use its code',
+      'West Midands Combined Authority',
+      'West Midands Combined Authority is not on the list. Did you mean West Midlands Combined Authority?',
     ],
-    ['E47000002', 'E47000002 is not the code of a current local authority, county, region or country'],
+    [
+      'South Yorkshire metropolitan county combined authority',
+      'South Yorkshire metropolitan county combined authority is not on the list. Check the spelling, or use its code',
+    ],
+    [
+      'E11000005 West Midlands Combined Authority',
+      'E11000005 is the metropolitan county West Midlands, not West Midlands Combined Authority',
+    ],
+    [
+      'E47000098',
+      'E47000098 is not the code of a current local authority, county, combined authority, region or country',
+    ],
+    ['Sheffield City Region', 'Sheffield City Region is not on the list. Check the spelling, or use its code'],
+    [
+      'Merseyside Combined Authority',
+      'Merseyside Combined Authority is not on the list. Check the spelling, or use its code',
+    ],
+    [
+      'Liverpool City Region metropolitan county',
+      'Liverpool City Region metropolitan county is not on the list. Check the spelling, or use its code',
+    ],
+    ['E47000002 West Yorkshire', 'E47000002 is South Yorkshire, not West Yorkshire'],
+    [
+      'E12000005 West Midlands Combined Authority',
+      'E12000005 is the region West Midlands, not West Midlands Combined Authority',
+    ],
+    [
+      'E47000099',
+      'E47000099 is not the code of a current local authority, county, combined authority, region or country',
+    ],
     ['E0800025', 'E0800025 is not a code: a code is a letter and 8 numbers'],
     ['E08000025 Leeds', 'E08000025 is Birmingham, not Leeds'],
     ['E08000025\tLeeds', 'E08000025 is Birmingham, not Leeds'],
@@ -166,7 +251,10 @@ describe('the areas typed on a form', () => {
     ['The County of Derby', 'The County of Derby is not on the list. Did you mean Derby or Derbyshire?'],
     ['County of Derby', 'County of Derby is not on the list. Did you mean Derby or Derbyshire?'],
     ['Cambridge County Council', 'Cambridge County Council is not on the list. Did you mean Cambridge?'],
-    ['E10000099', 'E10000099 is not the code of a current local authority, county, region or country'],
+    [
+      'E10000099',
+      'E10000099 is not the code of a current local authority, county, combined authority, region or country',
+    ],
     ['x'.repeat(100), `${'x'.repeat(60)}… is not on the list. Check the spelling, or use its code`],
     [
       'E08000025 E08000035 Leeds',

@@ -126,6 +126,13 @@ describe('the form for a scheme', () => {
     expect(changed(changes as FormValues)).toEqual({ errors: [{ href, text }] })
   })
 
+  it('sends the councils in a combined authority, and not the authority', () => {
+    const { scheme, errors } = changed({ localAuthorities: 'East Midlands Combined County Authority' })
+    expect(errors).toEqual([])
+    expect(scheme?.areas?.localAuthorities).toHaveLength(8)
+    expect(scheme?.areas?.localAuthorities).not.toContain('E47000013')
+  })
+
   it('lists the errors in the order of the form', () => {
     const { errors } = changed({ eligibility: '', name: '' })
     expect(errors.map(error => error.href)).toEqual(['#name', '#eligibility'])

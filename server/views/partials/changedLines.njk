@@ -1,0 +1,18 @@
+{# The lines of a page that differ. They are the words of an outside page, so they are only ever shown as text #}
+<h2 class="govuk-heading-m">Words that changed on the page</h2>
+<h3 class="govuk-heading-s">New on the page</h3>
+{% if change.linesAdded | length %}
+  <ul class="govuk-list govuk-list--bullet">
+    {% for line in change.linesAdded %}<li class="app-break-anywhere">{{ line }}</li>{% endfor %}
+  </ul>
+{% else %}
+  <p class="govuk-body">Nothing</p>
+{% endif %}
+<h3 class="govuk-heading-s">No longer on the page</h3>
+{% if change.linesRemoved | length %}
+  <ul class="govuk-list govuk-list--bullet">
+    {% for line in change.linesRemoved %}<li class="app-break-anywhere">{{ line }}</li>{% endfor %}
+  </ul>
+{% else %}
+  <p class="govuk-body">Nothing</p>
+{% endif %}

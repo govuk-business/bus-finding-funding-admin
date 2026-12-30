@@ -8,6 +8,7 @@ import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import { shownChanges } from '../schemes/display'
 import { errorsByField, fieldErrors, fromForm, toForm, type FieldError, type FormValues } from '../schemes/form'
+import PressedOnce from '../utils/pressedOnce'
 import { today } from '../workbook/changes'
 import { formPage } from './schemeForm'
 
@@ -15,9 +16,6 @@ type SchemeChange = NonNullable<SessionData['schemeChange']>
 type IdRequest = Request<{ id: string }>
 
 const CLOSED = new Set(['closed-cyclical', 'closed-permanent'])
-
-/** How long a saved change is remembered, so that a second press of the save button does not save it again */
-const REMEMBERED_FOR = 10 * 60 * 1000
 
 /** What the person entered, without the form's token and the version */
 function sentValues(body: Record<string, unknown>): FormValues {
@@ -50,18 +48,8 @@ interface Found {
 export default function schemeChangeRoutes({ fundingData }: Services): Router {
   const router = Router()
 
-  /**
-   * The changes being saved or just saved, by their check ID, with when. Checked and set before anything else is done,
-   * so that a second press of the save button does not send the change again. A press sent before the first finished
-   * can still carry the change in its copy of the session, so each is remembered for a while after it is saved
-   */
-  const saving = new Map<string, number>()
-  const forget = () => {
-    const before = Date.now() - REMEMBERED_FOR
-    saving.forEach((at, checkId) => {
-      if (at < before) saving.delete(checkId)
-    })
-  }
+  /** The changes being saved or just saved */
+  const saving = new PressedOnce()
 
   /** The scheme, how it was found, and the allowed values. Undefined if there is no such scheme */
   async function read(id: string): Promise<Found | undefined> {
@@ -279,12 +267,11 @@ export default function schemeChangeRoutes({ fundingData }: Services): Router {
       res.redirect(303, `${schemePage}/check`)
       return
     }
-    forget()
-    saving.set(pending.checkId, Date.now())
+    saving.add(pending.checkId)
     try {
       await fundingData.changeScheme(id, pending.scheme, pending.version)
     } catch (error) {
-      saving.delete(pending.checkId)
+      saving.forget(pending.checkId)
       delete req.session.schemeChange
       if (error instanceof FundingDataError && error.kind === 'changed') {
         await showLatest(res, id)

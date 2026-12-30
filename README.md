@@ -2,7 +2,7 @@
 
 The website where staff load and maintain the funding schemes that [Find funding](https://github.com/govuk-business/business-finding-funding) shows to businesses. It is owned by the GOV.UK Business team (code owners: `@govuk-business/govuk-business-finding-funding-dev`).
 
-This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to add, change or close one. Where it has been told where the [funding validator](https://github.com/govuk-business/bus-finding-funding-validator) is, it also has pages to ask for a funding page to be checked, to review the draft the validator prepares, and to approve or reject it. See [Checks of funding pages](#checks-of-funding-pages). The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
+This is a prototype, and is being built. So far it has a start page, sign-in, pages to check a funding workbook and load it, pages to find a scheme and see its history, and pages to add, change or close one. Where it has been told where the [funding validator](https://github.com/govuk-business/bus-finding-funding-validator) is, it also has pages to ask for a funding page to be checked, to review the draft the validator prepares, and to approve or reject it, and to do the same for the [changes it proposes to published schemes](#changes-to-published-schemes). See [Checks of funding pages](#checks-of-funding-pages). The work is in Jira epic [FF-225](https://gov-uk.atlassian.net/browse/FF-225).
 
 It reads and changes schemes through the [funding data API](https://github.com/govuk-business/bus-finding-funding-api), and holds no data of its own. See [The funding data API](#the-funding-data-api).
 
@@ -144,8 +144,8 @@ Staff sign in with a code sent to their work email address, as decided in [appli
 
 There are two levels:
 
-- **view**: see the schemes as they are published, and see checks of funding pages and their drafts.
-- **change**: the same, and upload a workbook, add, change or close a scheme, save changes, see the history of a scheme, ask for a page to be checked, and review, approve or reject a draft.
+- **view**: see the schemes as they are published, and see checks of funding pages, their drafts and the proposed changes to published schemes.
+- **change**: the same, and upload a workbook, add, change or close a scheme, save changes, see the history of a scheme, ask for a page to be checked, and review, approve or reject a draft or a proposed change.
 
 The list is the `STAFF_LIST` setting. It is JSON, with an entry for each person: a short reference that is logged instead of the address, the address, and the level. For example, with made-up people:
 
@@ -253,7 +253,7 @@ The [funding validator](https://github.com/govuk-business/bus-finding-funding-va
 - The validator limits how many checks one person can ask for in an hour. The page says how long to wait.
 - If the validator cannot be reached, these pages say to try again later. Nothing else is affected.
 
-Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for or a draft is approved or rejected, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take what was sent: `detail` says why), `changed` (the draft has changed or been decided, so nothing was saved), `not-found` (there is no such check or draft), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
+Pages reach the validator only through `server/data/validator`. Ask `services.validator`, which is a `Validator`, or is not there when the website has not been told where the validator is. It sends the website's token, the request's identifier as `X-Request-Id`, and, when a check is asked for or a draft or proposed change is approved or rejected, the person's staff reference as `X-Requested-By`. When something goes wrong it throws a `ValidatorError`, whose `kind` says what: `unavailable` (try again later), `not-allowed` (the validator would not take what was sent: `detail` says why), `changed` (the draft or proposed change has changed or been decided, so nothing was saved), `not-found` (there is no such check, draft or proposed change), `too-many`, `refused` (the token is wrong) or `unexpected`. In the tests, `FakeValidator` stands in for it.
 
 ### Reviewing a draft
 
@@ -306,6 +306,34 @@ Someone with the change level can delete what is no longer wanted in the list, a
 - A check can be deleted once it has ended because its page could not be read.
 - A draft can be deleted while it is waiting for review or after it was rejected. Its checks and pages go with it, including any page that could not be added.
 - An approved draft has no link to delete it, because it is the record of who approved the scheme. If a page is still being checked for a draft, the validator refuses, and the page says why.
+
+### Changes to published schemes
+
+The validator can read the page of each published scheme again from time to time. When a page has changed, it [proposes a change](https://github.com/govuk-business/bus-finding-funding-validator#proposed-changes) for a person to decide about. The start page links to the list where the checks are offered.
+
+| Address | Level | What it does |
+| ------- | ----- | ------------ |
+| `/proposed-changes` | View | The changes waiting for review, the one found first at the top, with the scheme, its page and which details differ. It says if the scheme has been changed since |
+| `/proposed-changes/:id` | View | One change: what is published beside what the page now says, with the words it came from, and the lines that are new on the page or gone from it. Once it is decided, who decided and when |
+| `/proposed-changes/:id/review` | Change | The questions of the page that changes a scheme, with what the page now says beside those it is about |
+| `/proposed-changes/:id/check` | Change | What would change, with a button to approve and publish it |
+| `/proposed-changes/:id/reject` | Change | Rejects it, with a reason. The published scheme stays as it is |
+
+- **Only a clear value is filled in**, and the review lists which were. Anything unclear, or that the page no longer gives, is listed too, and stays as it is published until the person changes it. That includes an end of the amount: a page that gives only a largest amount does not take away the smallest. The rules are in `server/proposedChanges/review.ts`.
+- **The person can correct anything on the form first.** If only other words of the page have changed, nothing is filled in. The person reads those words, changes the scheme if it needs it, and approves.
+- **Approving sets "Checked on" to that day**, even if nothing else changes, because a person has just checked the scheme against its page. So the review does not ask for it. If the page gives a new status, the date the status was checked is filled in as that day too. If "Check again by" has passed, the review says so and asks for a later date or none, because the API refuses a scheme that was checked after that date.
+- **The scheme is changed first, then the approval is recorded.** The change is sent to the funding data API with the version of the scheme the person was shown, and then the validator is told who approved it, by staff reference. The API takes a version only once, so a change cannot be made twice.
+
+| What happened | What the person sees |
+| ------------- | -------------------- |
+| It was published | The scheme's page, which says that the change is saved |
+| The scheme, or its page, has changed since the review was opened | The review again, and nothing is published. What the person changed is still in the form, and everything else is up to date. It lists what was changed in the published scheme meanwhile, where the form has something else |
+| The API found a problem | The review, with each problem beside its question |
+| It was published, but the validator could not record the approval | The change's page, which says so and has a button to record it. The change stays on the list until then. If the page has changed again meanwhile, they are asked to review it again |
+
+Between the check and the approval, the change is held in the person's session. The steps are in `server/routes/proposedChanges.ts`.
+
+### Run these pages on a laptop
 
 To see these pages on a laptop, run the funding validator too, as its [Getting started](https://github.com/govuk-business/bus-finding-funding-validator/blob/main/docs/getting-started.md) shows, and start the website with its address and a token from its own script, run in the validator's folder:
 

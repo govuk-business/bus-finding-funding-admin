@@ -1,0 +1,75 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set heading = "Review the change to " + change.name %}
+{% set pageTitle = ("Error: " if errorList | length else "") + heading %}
+{% set address = "/proposed-changes/" + (change.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "The proposed change", href: address }) }}
+{% endblock %}
+
+{% block content %}
+  {% if errorList | length %}
+    {{ govukErrorSummary({ titleText: "There is a problem", errorList: errorList }) }}
+  {% endif %}
+
+  {% if changed %}
+    {% set changedHtml %}
+      <p class="govuk-notification-banner__heading">The scheme or its page has changed since you opened this review</p>
+      <p class="govuk-body">What you changed is still in the form, but it has not been published. Everything else is up to date. Check the form, then continue.</p>
+      {% if changed | length %}
+        <p class="govuk-body">These were changed in the published scheme meanwhile, and the form has something else. Approving puts what is in the form in place of what is published now:</p>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for answer in changed %}<li class="app-break-anywhere">{{ answer.label }}: {{ lines(answer.lines) }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endset %}
+    {{ govukNotificationBanner({ html: changedHtml, role: "alert" }) }}
+  {% endif %}
+
+  <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <p class="govuk-body">This is the scheme as it is published, with what the page now says beside the questions it is about. Check each one against {% if change.link %}<a class="govuk-link" href="{{ change.link }}" rel="noreferrer noopener">the page</a>{% else %}the page{% endif %}, correct what you need to, then continue. Nothing is published yet.</p>
+      {% if review.filledIn | length %}
+        <h2 class="govuk-heading-s">Filled in with what the page now says, unless you have changed it</h2>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for item in review.filledIn %}<li><a class="govuk-link" href="{{ item.href }}">{{ item.label }}</a></li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% if review.toDecide | length %}
+        <h2 class="govuk-heading-s">Left as published, for you to decide</h2>
+        <p class="govuk-body">The page is unclear about these, or no longer gives a value.</p>
+        <ul class="govuk-list govuk-list--bullet">
+          {% for item in review.toDecide %}<li>{% if item.asked %}<a class="govuk-link" href="{{ item.href }}">{{ item.label }}</a>{% else %}{{ item.label }}{% endif %}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% if reviewByPassed %}
+        <h2 class="govuk-heading-s">The date to check this scheme again has passed</h2>
+        <p class="govuk-body">It was {{ lines(reviewByPassed) }}. Under <a class="govuk-link" href="#reviewBy-day">Check again by</a>, enter a later date, or leave it empty.</p>
+      {% endif %}
+      {% include "../../partials/changedLines.njk" %}
+    </div>
+  </div>
+
+  <form method="post" action="{{ address }}/review" novalidate>
+    <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    <input type="hidden" name="schemeVersion" value="{{ schemeVersion }}">
+    {# What each question was given, to tell what the person changed if the scheme changes meanwhile #}
+    <input type="hidden" name="given" value="{{ given }}">
+    <input type="hidden" name="published" value="{{ published }}">
+
+    {% include "../../partials/schemeQuestions.njk" %}
+
+    {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+  </form>
+  <p class="govuk-body"><a class="govuk-link" href="{{ address }}">Cancel and go back to the proposed change</a></p>
+{% endblock %}

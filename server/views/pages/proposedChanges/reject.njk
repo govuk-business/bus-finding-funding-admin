@@ -1,0 +1,46 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+
+{% set heading = "Reject the change to " + change.name %}
+{% set pageTitle = ("Error: " if errors | length else "") + heading %}
+{% set address = "/proposed-changes/" + (change.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "The proposed change", href: address }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
+      {% endif %}
+      {% if changed %}
+        {{ govukNotificationBanner({ text: "This changed while you were working on it, because the page changed again, so it has not been rejected. Look at it again before you decide.", role: "alert" }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+      <p class="govuk-body">The published scheme stays as it is. A rejected change cannot be approved later. It comes back only if the page changes again.</p>
+
+      <form method="post" action="{{ address }}/reject" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        {{ govukTextarea({
+          id: "reason",
+          name: "reason",
+          value: reason,
+          label: { text: "Why are you rejecting it?", classes: "govuk-label--m" },
+          hint: { text: "Your reason is kept with this change. Use " + longestReason + " characters or fewer, and do not include personal information." },
+          errorMessage: { text: errors[0].text } if errors | length
+        }) }}
+        {{ govukButton({ text: "Reject the change", classes: "govuk-button--warning", preventDoubleClick: true }) }}
+      </form>
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}">Cancel</a></p>
+    </div>
+  </div>
+{% endblock %}

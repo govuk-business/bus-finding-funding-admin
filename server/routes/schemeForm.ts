@@ -39,4 +39,14 @@ export function sentValues(body: Record<string, unknown>): FormValues {
   return values
 }
 
+/** What the form was given when it was opened, which it sends back, or undefined if that cannot be read */
+export function givenIn(values: FormValues, field = 'given'): FormValues | undefined {
+  try {
+    const given: unknown = JSON.parse(String(values[field]))
+    return given && typeof given === 'object' ? sentValues(given as Record<string, unknown>) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export const ALREADY_USED = 'There is already a scheme with this ID, or there was one. Find it, or choose another ID'

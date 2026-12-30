@@ -214,7 +214,7 @@ export interface EvidenceShown {
   fetchedAt: string
 }
 
-function evidenceShown(evidence: Evidence): EvidenceShown {
+export function evidenceShown(evidence: Evidence): EvidenceShown {
   return {
     text: evidence.text ?? '',
     address: evidence.address,
@@ -258,7 +258,7 @@ export interface MarkGroup {
   items: ItemShown[]
 }
 
-const labelOf = (name: string) => LABELS[name] ?? name
+export const labelOf = (name: string) => LABELS[name] ?? name
 
 /** What the validator puts in a value's evidence when its AI reader read it */
 const READ_BY_AI = 'ai'
@@ -343,7 +343,7 @@ export function answerShown(name: string, answer: unknown, lists: Lists): string
   return lines.length ? lines : shown(name, null, lists)
 }
 
-function itemShown(name: string, item: DraftItem, lists: Lists, readings: AiReading[]): ItemShown {
+export function itemShown(name: string, item: DraftItem, lists: Lists, readings: AiReading[]): ItemShown {
   const values = item.values.map(found => {
     const lines = linesFor(name, found.value, lists)
     return {

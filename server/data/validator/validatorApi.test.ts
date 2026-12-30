@@ -117,6 +117,32 @@ describe('the funding validator', () => {
     ])
   })
 
+  it('lists proposed changes, and records what a person decided about one, with their reference', async () => {
+    const list = validatorAnswering(200, { changes: [{ id: checkId }] })
+    expect(await validatorWith(list.fetchFn).listProposedChanges()).toEqual([{ id: checkId }])
+    expect(list.sent[0]!.url).toBe('https://validator.test/v1/proposed-changes')
+
+    const { fetchFn, sent } = validatorAnswering(204)
+    const validator = validatorWith(fetchFn)
+    await validator.approveProposedChange(checkId, 4, 'team-1')
+    await validator.rejectProposedChange(checkId, 4, 'Only reworded', 'team-2')
+
+    const of = (init: RequestInit) => (init.headers as Record<string, string>)['X-Requested-By']
+    expect(sent.map(({ url, init }) => [init.method, url.split(checkId)[1], init.body, of(init)])).toEqual([
+      ['POST', '/approve', '{"version":4}', 'team-1'],
+      ['POST', '/reject', '{"version":4,"reason":"Only reworded"}', 'team-2'],
+    ])
+  })
+
+  it('says when there is no such proposed change, or it has changed, without its ID in the message', async () => {
+    expect(await validatorWith(validatorAnswering(404).fetchFn).getProposedChange(checkId)).toBeUndefined()
+
+    const { fetchFn } = validatorAnswering(409, { detail: 'The proposed change has changed since it was read' })
+    const error = await failure(validatorWith(fetchFn).approveProposedChange(checkId, 4, 'team-1'))
+    expect(error.kind).toBe('changed')
+    expect(error.message).not.toContain(checkId)
+  })
+
   it('says when a draft cannot be decided, because it has changed or the ID is not taken', async () => {
     const changed = await failure(
       validatorWith(validatorAnswering(409, { detail: 'Changed' }).fetchFn).approveDraft(checkId, 4, 'a', 'team-1'),

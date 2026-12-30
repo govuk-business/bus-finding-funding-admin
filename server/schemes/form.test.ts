@@ -1,5 +1,14 @@
 import { exampleLists, exampleSchemes } from '../data/fundingData/exampleData'
-import { errorsByField, fieldErrors, fromForm, newSchemeFrom, toForm, type FormValues } from './form'
+import {
+  differing,
+  errorsByField,
+  fieldErrors,
+  fromForm,
+  newSchemeFrom,
+  onLatest,
+  toForm,
+  type FormValues,
+} from './form'
 
 const lists = exampleLists()
 const [loan, grant] = exampleSchemes()
@@ -136,6 +145,35 @@ describe('the form for a scheme', () => {
   it('lists the errors in the order of the form', () => {
     const { errors } = changed({ eligibility: '', name: '' })
     expect(errors.map(error => error.href)).toEqual(['#name', '#eligibility'])
+  })
+})
+
+describe('a scheme that changed while a person was working on its form', () => {
+  const given: FormValues = { name: 'A', summary: 'S', purposes: ['x', 'y'], amountMin: '1', amountMax: '9' }
+
+  it('keeps what they changed, with what they cleared or unticked, and takes the rest as it is now', () => {
+    const sent = { ...given, summary: '', purposes: 'x', amountMin: '2' }
+    const latest = { ...given, name: 'B', summary: 'T', purposes: ['x', 'y', 'z'], amountMax: '10' }
+
+    expect(onLatest(sent, given, latest, 'loan')).toMatchObject({
+      name: 'B',
+      summary: '',
+      purposes: 'x',
+      amountMin: '2',
+      amountMax: '10',
+    })
+  })
+
+  it('keeps everything they entered if it is not known what the form was given', () => {
+    expect(onLatest({ name: '' }, undefined, given, 'loan')).toEqual({ name: '' })
+  })
+
+  it('says which answers differ, with the amount once', () => {
+    expect(differing(given, { ...given, purposes: ['y', 'x'] }, 'loan')).toEqual([])
+    expect(differing(given, { ...given, name: 'B', amountMin: '2', amountMax: '3' }, 'loan')).toEqual([
+      'name',
+      'amount',
+    ])
   })
 })
 

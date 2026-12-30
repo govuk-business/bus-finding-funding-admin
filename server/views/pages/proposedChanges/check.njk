@@ -1,0 +1,56 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set heading = "Check the change to " + change.name %}
+{% set pageTitle = heading %}
+{% set address = "/proposed-changes/" + (change.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Back", href: address + "/review?from=check" }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+      {% if changes | length %}
+        <table class="govuk-table">
+          <caption class="govuk-table__caption govuk-visually-hidden">What will change</caption>
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Item</th>
+              <th scope="col" class="govuk-table__header">Published now</th>
+              <th scope="col" class="govuk-table__header">After the change</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for change in changes %}
+              <tr class="govuk-table__row">
+                <th scope="row" class="govuk-table__header">{{ change.label }}</th>
+                <td class="govuk-table__cell app-break-anywhere">{{ lines(change.before) }}</td>
+                <td class="govuk-table__cell app-break-anywhere">{{ lines(change.after) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="govuk-body">Nothing that is published will change.</p>
+      {% endif %}
+
+      <p class="govuk-body">Approving this says that you have checked the scheme against its page today. It takes the change off the list. Find funding shows what changes within 5 minutes.</p>
+
+      <form method="post" action="{{ address }}/approve" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="check" value="{{ checkId }}">
+        {{ govukButton({ text: "Approve and publish", preventDoubleClick: true }) }}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}/review?from=check">Change something</a></p>
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}">Cancel and go back to the proposed change</a></p>
+    </div>
+  </div>
+{% endblock %}

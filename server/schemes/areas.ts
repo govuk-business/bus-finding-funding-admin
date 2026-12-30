@@ -2,10 +2,19 @@ import type { Lists } from '../data/fundingData/types'
 
 type Area = Lists['areas'][number]
 
+/** An area on the list, or a group of councils known by one name, such as a combined authority */
+interface Place {
+  code: string
+  name: string
+  level: Area['level'] | Lists['areaGroups'][number]['kind']
+  /** For a county or a group, the codes of the councils in it */
+  councils?: string[]
+}
+
 export interface AreasTyped {
   countries: string[]
   regions: string[]
-  /** By code. A county is its districts */
+  /** By code. A county is its districts, and a group is its councils */
   localAuthorities: string[]
   /** The first few that could not be used, each with why, ready to show */
   problems: string[]
@@ -53,6 +62,36 @@ const withoutKind = (name: string) =>
 const saysCounty = (name: string) =>
   /^(the )?county | county( council| of)?$/.test(name) && !/\bcity and county( of |( council)?$)/.test(name)
 
+type GroupKind = Lists['areaGroups'][number]['kind']
+
+/** The words after a group's name that say which kind it is */
+const GROUP_KINDS: Array<{ kind: GroupKind; after: RegExp; words: string }> = [
+  {
+    kind: 'combined-authority',
+    after: / (mayoral )?(strategic|(strategic )?combined( county)?) authority$/,
+    words: 'Combined Authority',
+  },
+  { kind: 'metropolitan-county', after: / metropolitan county$/, words: 'metropolitan county' },
+]
+
+const LEVEL_WORDS: Record<Place['level'], string> = {
+  country: 'the country',
+  region: 'the region',
+  county: 'the county',
+  'local-authority': 'the council',
+  'combined-authority': 'the combined authority',
+  'metropolitan-county': 'the metropolitan county',
+}
+
+const withoutThe = (name: string) => name.replace(/^the /, '')
+
+/** A plain name without the words for the kind of group, and the kind if it had them */
+function groupSaid(name: string): { short: string; said?: (typeof GROUP_KINDS)[number] } {
+  const given = withoutThe(name)
+  const said = GROUP_KINDS.find(({ after }) => after.test(given))
+  return { short: said ? given.replace(said.after, '') : given, said }
+}
+
 /** How many letters must be added, taken out or changed to turn one word into the other */
 function lettersApart(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, index) => index)
@@ -66,22 +105,42 @@ function lettersApart(a: string, b: string): number {
   return row[b.length]
 }
 
-/** Finds areas by code, by name, or by the name people use for a council */
+/** Finds areas and groups of councils by code, by name, or by the name people use for a council */
 class AreaFinder {
-  private readonly byCode: Map<string, Area>
+  private readonly byCode: Map<string, Place>
 
-  private readonly byName: Map<string, Area>
+  private readonly byName: Map<string, Place>
 
   /** Only councils and counties, and only where the short name means one area: "London" is the region, not the City */
-  private readonly byShortName = new Map<string, Area>()
+  private readonly byShortName = new Map<string, Place>()
 
-  private readonly known: Array<{ area: Area; short: string }>
+  private readonly known: Array<{ area: Place; short: string }>
+
+  /** The groups with each name. If there are two, the combined authority is first */
+  private readonly groups = new Map<string, Place[]>()
+
+  /** What can be suggested. A group is there once, and only if its name alone would find it */
+  private readonly suggested: Array<{ area: Place; short: string }>
 
   constructor(lists: Lists) {
     // A county with no districts would be sent as no area at all, which means the whole of the UK
-    const areas = lists.areas.filter(({ level, districts }) => level !== 'county' || districts?.length)
+    const areas: Place[] = lists.areas
+      .filter(({ level, districts }) => level !== 'county' || districts?.length)
+      .map(({ code, name, level, districts }) => ({ code, name, level, councils: districts ?? undefined }))
+    // A group with no councils would be sent as no area at all, as a county would
+    const groups: Place[] = lists.areaGroups
+      .filter(({ localAuthorities }) => localAuthorities.length)
+      .map(({ code, name, kind, localAuthorities }) => ({ code, name, level: kind, councils: localAuthorities }))
+    GROUP_KINDS.forEach(({ kind }) =>
+      groups
+        .filter(({ level }) => level === kind)
+        .forEach(group => {
+          const name = plain(group.name)
+          this.groups.set(name, [...(this.groups.get(name) ?? []), group])
+        }),
+    )
     this.known = areas.map(area => ({ area, short: withoutKind(plain(area.name)) }))
-    this.byCode = new Map(areas.map(area => [area.code, area]))
+    this.byCode = new Map([...areas, ...groups].map(area => [area.code, area]))
     this.byName = new Map(areas.map(area => [plain(area.name), area]))
     const councils = this.known.filter(({ area }) => area.level === 'local-authority' || area.level === 'county')
     const shortNames = councils.map(({ short }) => short)
@@ -91,16 +150,44 @@ class AreaFinder {
         this.byShortName.set(short, area)
       }
     })
+    this.suggested = [
+      ...this.known,
+      ...[...this.groups]
+        .filter(([short]) => !this.byName.has(short) && !this.byShortName.has(short))
+        .map(([short, [area]]) => ({ area, short })),
+    ]
   }
 
-  withCode(code: string): Area | undefined {
+  withCode(code: string): Place | undefined {
     const given = code.toUpperCase()
     return this.byCode.get(REPLACED[given] ?? given)
   }
 
-  named(name: string): Area | undefined {
+  /** An area comes before a group with the same name: "West Midlands" is the region, not the combined authority */
+  named(name: string): Place | undefined {
+    return this.areaNamed(name) ?? this.groupsNamed(name)[0]
+  }
+
+  /** Whether this is a name for the place, even if on its own it would find another with the same name */
+  isNamed(place: Place, name: string): boolean {
+    return this.areaNamed(name) === place || this.groupsNamed(name).includes(place)
+  }
+
+  /** The place's name, with what kind of place it is if the other name differs only in that */
+  described({ name, level }: Place, other: string): string {
+    return groupSaid(plain(other)).short === plain(name) ? `${LEVEL_WORDS[level]} ${name}` : name
+  }
+
+  /** The combined authority and the metropolitan county with the name, or only one of them if the name says which */
+  private groupsNamed(name: string): Place[] {
+    const { short, said } = groupSaid(plain(name))
+    const groups = this.groups.get(short) ?? []
+    return said ? groups.filter(({ level }) => level === said.kind) : groups
+  }
+
+  private areaNamed(name: string): Place | undefined {
     const given = plain(name)
-    const exact = this.byName.get(given)
+    const exact = this.byName.get(given) ?? this.byName.get(withoutThe(given))
     if (exact) return exact
     const area = this.byShortName.get(withoutKind(given))
     return area && saysCounty(given) && !this.canBeCounty(area) ? undefined : area
@@ -110,7 +197,7 @@ class AreaFinder {
    * Whether a council may be called a county council: a county, or a council that does the work of one, such as Cornwall
    * or County Durham. Not a city with a county named after it, such as Derby
    */
-  private canBeCounty(area: Area): boolean {
+  private canBeCounty(area: Place): boolean {
     if (area.level === 'county') return true
     const shire = `${withoutKind(plain(area.name))}shire`
     return /^[EW]06/.test(area.code) && !this.known.some(({ short }) => short.split(' ').includes(shire))
@@ -121,10 +208,20 @@ class AreaFinder {
    * suggests "North"
    */
   like(name: string): string[] {
-    const given = withoutKind(plain(name))
+    const { short: group, said } = groupSaid(plain(name))
+    if (said) {
+      const groups = [...this.groups]
+        .filter(([, sameName]) => sameName.some(({ level }) => level === said.kind))
+        .map(([short, [area]]) => ({ area, short }))
+      return this.namesLike(group, groups).map(found => `${found} ${said.words}`)
+    }
+    return this.namesLike(withoutKind(plain(name)), this.suggested)
+  }
+
+  private namesLike(given: string, among: Array<{ area: Place; short: string }>): string[] {
     if (given.length < 3) return []
     const limit = Math.min(2, given.length / 4)
-    return this.known
+    return among
       .map(({ area, short }) => {
         if (` ${short} `.includes(` ${given} `)) return { area, apart: 0 }
         if (given.length > 3 && short.startsWith(given)) return { area, apart: 0.5 }
@@ -153,7 +250,7 @@ const shortened = (text: string) => (text.length > LONGEST_SHOWN ? `${text.slice
 
 /** What was found, or why nothing was. The reason is worked out only if it is shown, as suggesting names takes time */
 interface Found {
-  areas: Area[]
+  areas: Place[]
   problem?: () => string
 }
 
@@ -181,17 +278,18 @@ function find(text: string, finder: AreaFinder): Found {
   if (unknown) {
     return {
       areas: [],
-      problem: () => `${unknown} is not the code of a current local authority, county, region or country`,
+      problem: () =>
+        `${unknown} is not the code of a current local authority, county, combined authority, region or country`,
     }
   }
   const areas = codes.flatMap(code => finder.withCode(code) ?? [])
   const beside = trimmed(text.replace(CODE, ' '))
-  if (!beside || (areas.length === 1 && finder.named(beside) === areas[0])) return { areas }
+  if (!beside || (areas.length === 1 && finder.isNamed(areas[0], beside))) return { areas }
   return {
     areas: [],
     problem: () =>
       areas.length === 1
-        ? `${codes[0]} is ${areas[0].name}, not ${shortened(beside)}`
+        ? `${codes[0]} is ${finder.described(areas[0], beside)}, not ${shortened(beside)}`
         : `${shortened(text)} has more than one code and a name. Put each on a line of its own`,
   }
 }
@@ -202,7 +300,7 @@ function find(text: string, finder: AreaFinder): Found {
  */
 export function areasTyped(text: string, lists: Lists): AreasTyped {
   const finder = new AreaFinder(lists)
-  const found: Area[] = []
+  const found: Place[] = []
   const problems: (() => string)[] = []
 
   text.split(/[\r\n;]+/).forEach(line => {
@@ -231,8 +329,8 @@ export function areasTyped(text: string, lists: Lists): AreasTyped {
     localAuthorities: [
       ...new Set(
         found.flatMap(area => {
-          if (area.level === 'county') return area.districts ?? []
-          return area.level === 'local-authority' ? [area.code] : []
+          if (area.level === 'local-authority') return [area.code]
+          return area.councils ?? []
         }),
       ),
     ],

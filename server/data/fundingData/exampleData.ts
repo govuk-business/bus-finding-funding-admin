@@ -54,8 +54,8 @@ const values = (...pairs: Array<[string, string]>) => pairs.map(([code, name]) =
 
 /**
  * The allowed values, as the funding data API gives them (from its migration V2__add_list_values.sql). The areas are
- * the countries, the regions of England, and one county with its districts: the API has every county and local
- * authority
+ * the countries, the regions of England, and one county with its districts, and there is one group of councils, with
+ * members from that county: the API has every county, local authority and group
  */
 export const exampleLists = (): Lists => ({
   fundingTypes: values(['loan', 'Loan'], ['grant', 'Grant'], ['equity', 'Equity investment']),
@@ -177,5 +177,23 @@ export const exampleLists = (): Lists => ({
     { code: 'E07000037', name: 'High Peak', level: 'local-authority' },
     { code: 'E07000038', name: 'North East Derbyshire', level: 'local-authority' },
     { code: 'E07000039', name: 'South Derbyshire', level: 'local-authority' },
+  ],
+  // The real one also has the councils of Nottinghamshire, and the cities of Derby and Nottingham
+  areaGroups: [
+    {
+      code: 'E47000013',
+      name: 'East Midlands',
+      kind: 'combined-authority',
+      localAuthorities: [
+        'E07000032',
+        'E07000033',
+        'E07000034',
+        'E07000035',
+        'E07000036',
+        'E07000037',
+        'E07000038',
+        'E07000039',
+      ],
+    },
   ],
 })

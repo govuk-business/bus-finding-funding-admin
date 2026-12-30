@@ -180,7 +180,7 @@ export interface paths {
     }
     /**
      * Get the allowed values
-     * @description Returns every fixed list that the values in a scheme come from, such as the sectors and the areas, with the code and name of each value. Use it to check a scheme before sending it, or to offer people the choices. Requires role FUNDING_DATA__RO
+     * @description Returns every fixed list that the values in a scheme come from, such as the sectors and the areas, with the code and name of each value. Use it to check a scheme before sending it, or to offer people the choices. Also returns the combined authorities and metropolitan counties, to find the local authorities in each. Requires role FUNDING_DATA__RO
      */
     get: operations['getLists']
     put?: never
@@ -633,6 +633,34 @@ export interface components {
       count: number
       schemes: components['schemas']['SchemeOrigin'][]
     }
+    /** @description A group of local authorities that people know by one name. A scheme cannot be sent with one: send the local authorities in it. */
+    AreaGroup: {
+      /**
+       * @description The Office for National Statistics (GSS) code.
+       * @example E47000002
+       */
+      code: string
+      /**
+       * @description The name, without the kind of group. It can be the same as the name of an area, or of a group of the other kind, that covers different places.
+       * @example South Yorkshire
+       */
+      name: string
+      /**
+       * @example combined-authority
+       * @enum {string}
+       */
+      kind: 'combined-authority' | 'metropolitan-county'
+      /**
+       * @description The codes of the local authorities in it. Each is in `areas`.
+       * @example [
+       *       "E08000017",
+       *       "E08000018",
+       *       "E08000038",
+       *       "E08000039"
+       *     ]
+       */
+      localAuthorities: string[]
+    }
     /** @description An area a scheme can be available in */
     AreaValue: {
       /**
@@ -669,7 +697,7 @@ export interface components {
        */
       name: string
     }
-    /** @description The fixed lists that the values in a scheme come from. Each list is in order of name. */
+    /** @description The fixed lists that the values in a scheme come from. Each list is in order of name. `areaGroups` is the exception: it is for finding local authorities, and a scheme cannot have a group. */
     Lists: {
       /** @description The values a scheme's `type` can have. */
       fundingTypes: components['schemas']['ListValue'][]
@@ -686,6 +714,8 @@ export interface components {
       supportSpeeds: components['schemas']['ListValue'][]
       /** @description Countries first, then regions, counties and local authorities, each in order of name. A scheme gives its countries and regions by name and its local authorities by code. A scheme for a county is published as the districts in it. */
       areas: components['schemas']['AreaValue'][]
+      /** @description Combined authorities and metropolitan counties, each with the local authorities in it, in order of name. They are for finding the local authorities a name stands for, and are not values a scheme can have. */
+      areaGroups: components['schemas']['AreaGroup'][]
     }
     /** @description Loaded from a workbook through the Funding admin. */
     WorkbookOrigin: {

@@ -149,7 +149,7 @@ And may have:
 | Data item | What it is |
 | --------- | ---------- |
 | `amount` | The least and most a business can get, in pounds |
-| `areas` | Where it is available: `countries` and `regions` by name, and `localAuthorities` by code. There is no list of counties: a scheme for a county lists its districts, and `GET /v1/lists` gives the districts in each county. Left out if it covers the whole of the UK |
+| `areas` | Where it is available: `countries` and `regions` by name, and `localAuthorities` by code. There is no list of counties: a scheme for a county lists its districts, and `GET /v1/lists` gives the districts in each county. The same is true of a combined authority or metropolitan county, which a person can type on the form: the councils in it are sent, and the scheme does not record that they were typed as a group. Left out if it covers the whole of the UK |
 | `sectors`, `purposes`, `businessStages`, `legalStructures`, `spendTypes` | Who and what it is for. Each is a list of codes. Left out if it is open to all |
 | `closesOn`, `reviewBy`, `statusCheckedOn`, `nextRound`, `replacedBy` | Dates, and the scheme that replaces it when it closes |
 | Details for its type | For a loan: interest rate, repayment term and fees. For a grant: how much of the cost it pays, whether it is paid in arrears, and whether subsidy control applies. For equity: the type of investment, and whether the business must give up a share |

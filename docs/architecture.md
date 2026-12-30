@@ -15,6 +15,7 @@ The Funding admin is the website where staff look after those schemes. With it, 
 - see the history of a scheme: each version, when it changed, and what changed
 - upload the funding workbook, see what loading it would change, and load it
 - ask the funding validator to check a page about a funding scheme, review the draft it prepares, and approve it to be published or reject it, where the website has been told where the validator is
+- see the changes the validator proposes to published schemes whose pages have changed, and approve, correct or reject each
 
 Uploading the workbook is a temporary way in, while the team keeps the schemes in a spreadsheet. Later, new and changed schemes will come from the funding validator and the funding searcher, for a person to approve here. See [The workbook is a temporary way in](#the-workbook-is-a-temporary-way-in).
 
@@ -37,7 +38,7 @@ flowchart LR
     findFunding --> ffRedis[("Redis<br/>visitors' answers")]
     admin --> adminRedis[("Redis<br/>staff sessions and<br/>checked workbooks")]
     admin -- "sign-in codes" --> notify["GOV.UK Notify"]
-    admin -. "asks for checks, reads drafts,<br/>saves answers and decisions" .-> validator["Funding validator<br/>Java, with its own Postgres"]
+    admin -. "asks for checks, reads drafts<br/>and proposed changes,<br/>saves answers and decisions" .-> validator["Funding validator<br/>Java, with its own Postgres"]
 ```
 
 | Part | What it does | Repository | On Heroku |
@@ -45,7 +46,7 @@ flowchart LR
 | Find funding | The public website. Asks a business a few questions and shows the schemes that match. Only reads schemes | [business-finding-funding](https://github.com/govuk-business/business-finding-funding) | `govuk-business-finding-funding`, with its own Redis |
 | Funding data API | Holds the schemes in Postgres, checks every change against its rules, keeps the history, and publishes the schemes as JSON | [bus-finding-funding-api](https://github.com/govuk-business/bus-finding-funding-api) | `govuk-business-funding-data`, with its own Postgres |
 | Funding admin | This website. Where staff read and change the schemes | This repository | `finding-funding-curation`, with its own Redis |
-| Funding validator | Reads a page about a funding scheme and prepares a draft for a person to review. It never changes the schemes | [bus-finding-funding-validator](https://github.com/govuk-business/bus-finding-funding-validator) | `bus-find-funding-validator`, with its own Postgres. The Funding admin offers checks once it has been given the validator's address and a token |
+| Funding validator | Reads a page about a funding scheme and prepares a draft for a person to review, and proposes a change when the page of a published scheme changes. It never changes the schemes | [bus-finding-funding-validator](https://github.com/govuk-business/bus-finding-funding-validator) | `bus-find-funding-validator`, with its own Postgres. The Funding admin offers checks once it has been given the validator's address and a token |
 
 Three things follow from this picture.
 
@@ -124,7 +125,7 @@ sequenceDiagram
 - The page says the same thing, as quickly, whether or not the address is on the list, so it cannot be used to find out who is.
 - The code works once, for 10 minutes, and only in the browser that asked for it. Only a fingerprint of it is kept.
 - The session in Redis holds the person's reference from the list and a fingerprint of their address, never the address. On every page, the website looks the reference up in the list and checks the fingerprint. Taking a person off the list ends their access at once, even though their session is still in Redis.
-- There are two levels. **View** can find schemes and see them, and see checks of funding pages and their drafts. **Change** can also add, change and close schemes, load a workbook, see the history, ask for a page to be checked, review, approve or reject a draft, and delete a check or a draft. Every route says which level it needs, and a test fails if one does not.
+- There are two levels. **View** can find schemes and see them, and see checks of funding pages, their drafts and proposed changes to published schemes. **Change** can also add, change and close schemes, load a workbook, see the history, ask for a page to be checked, review, approve or reject a draft or a proposed change, and delete a check or a draft. Every route says which level it needs, and a test fails if one does not.
 - All of this is in `server/signIn`, so that a sign-in service can replace it on AWS without the pages changing.
 
 ## The scheme data
@@ -312,17 +313,44 @@ flowchart LR
     admin -- "what a person approves" --> api["Funding data API"]
 ```
 
-What carries over is the part that matters: the API's rules. An approved draft is saved as one new scheme, as a person adding a scheme by hand is: `POST /v1/schemes`. A draft cannot yet change a scheme that is already published. When it can, it will use `PUT /v1/schemes/{id}` with the scheme's version, as a change by hand does. The API checks either by the same rules as a workbook row, and refuses a change if the scheme has changed since. `POST /v1/scheme-changes`, which saves a set of schemes together, is only for a workbook. The reading of the spreadsheet and that set are the parts specific to the workbook, and they can be removed, or kept for an occasional bulk load, when the new route is working.
+What carries over is the part that matters: the API's rules. An approved draft is saved as one new scheme, as a person adding a scheme by hand is: `POST /v1/schemes`. A proposed change to a scheme that is already published is sent with `PUT /v1/schemes/{id}` and the scheme's version, as a change by hand is. The API checks either by the same rules as a workbook row, and refuses a change if the scheme has changed since. `POST /v1/scheme-changes`, which saves a set of schemes together, is only for a workbook. The reading of the spreadsheet and that set are the parts specific to the workbook, and they can be removed, or kept for an occasional bulk load, when the new route is working.
+
+### Changing a published scheme when its page changes
+
+The validator can read the pages of the published schemes again each week. When one has changed, it proposes a change, and a person decides here.
+
+```mermaid
+sequenceDiagram
+    actor P as Member of staff
+    participant A as Funding admin
+    participant V as Funding validator
+    participant API as Funding data API
+    P->>A: Opens the review of a proposed change
+    A->>V: GET /v1/proposed-changes/{id}
+    A->>API: GET /v1/schemes/{id}
+    A-->>P: The scheme as it is published, with what the page now says filled in where it is clear
+    P->>A: Corrects what they need to, checks what will change, and approves
+    A->>V: GET /v1/proposed-changes/{id}, to make sure it is still as it was shown
+    A->>API: PUT /v1/schemes/{id}, If-Match with the version shown, checked on today
+    alt Saved
+        A->>V: POST /v1/proposed-changes/{id}/approve, with the person's reference
+        A-->>P: The scheme's page: change saved
+    else The scheme or its page has changed since
+        A-->>P: The review again, up to date, with what the person changed still in it
+    end
+```
+
+A draft is recorded as approved before it is published, and again afterwards, so that it cannot become two schemes. A proposed change needs only the step afterwards, because the API takes a change against each version of a scheme once. If that step fails, the change is published and the proposal stays on the list. The person is told, and has a button to record it, which does not change the scheme again. The cost is that, until they do, the validator does not hold who approved it.
 
 ## What is kept, and where
 
 | What | Where | For how long |
 | ---- | ----- | ------------ |
 | Funding schemes, their versions and history | The API's Postgres database. Never in the Funding admin | For good. Staff addresses in the history are removed after two years, where they are recorded |
-| Sessions: who is signed in, the form token, and a change between its check and its save | Redis | 30 minutes for a visitor who has not signed in. 8 hours from signing in |
+| Sessions: who is signed in, the form token, and a change between its check and its save or approval | Redis | 30 minutes for a visitor who has not signed in. 8 hours from signing in |
 | Checked workbooks | Redis | 30 minutes from the check, and 30 minutes from the save |
 | Sign-in codes and limits | The website's memory | 10 and 15 minutes |
-| Which additions and changes to one scheme are being saved, so that a second click does not send one again | The website's memory | 10 minutes |
+| Which additions, changes and approvals of a proposed change are being saved, so that a second click does not send one again | The website's memory | 10 minutes |
 | The uploaded file | The memory of the copy of the website that received it. Never written to disk | Only while the upload is handled, usually a few seconds |
 | Who can sign in | The `STAFF_LIST` setting | Until it is changed |
 
@@ -334,7 +362,7 @@ If Redis cannot be reached, every page except the health checks and files is the
 
 - **Staff email addresses** are in the `STAFF_LIST` setting, which is a secret on Heroku. They are never in this repository, in Redis or in the logs. A session holds a fingerprint of the address instead.
 - **Who made each change** is not recorded on Heroku. On AWS, the API will record each person's address in the history, and remove it after two years.
-- **The staff reference**, a short code from `STAFF_LIST`, is sent to the funding validator with each check a person asks for and each draft they approve or reject, and the validator keeps it with them. Their address is never sent. A reason for rejecting a draft is free text, so the page asks people not to put personal information in it.
+- **The staff reference**, a short code from `STAFF_LIST`, is sent to the funding validator with each check a person asks for and each draft or proposed change they approve or reject, and the validator keeps it with them. Their address is never sent. A reason for rejecting one is free text, so the page asks people not to put personal information in it.
 - **`verified_by`** in the workbook is a person's name. It is only kept when the API records who made each change. On Heroku it is read and then dropped.
 
 ## How it runs
@@ -357,6 +385,8 @@ On the GOV.UK Business platform on AWS, the same image will run on Kubernetes, w
 | What a person must answer about a draft, and what is kept | `server/checks/review.ts` |
 | Why a value read by AI is never filled in | `readValue` in `server/checks/review.ts` |
 | Publishing an approved draft, once and only once | `server/checks/publishing.ts` |
+| Which values of a proposed change are filled in, and why the others are not | `server/proposedChanges/review.ts` |
+| Approving a proposed change, and what happens if a step fails | `server/routes/proposedChanges.ts` |
 | The questions about a scheme, on the add, change and review pages | `server/views/partials/schemeQuestions.njk` |
 | The pages | `server/routes`, and `server/views/pages` |
 | How a scheme is shown and edited | `server/schemes` |

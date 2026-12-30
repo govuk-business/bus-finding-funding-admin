@@ -1,0 +1,115 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "../../partials/evidence.njk" import evidence %}
+{% from "../../partials/lines.njk" import lines %}
+
+{% set heading = "Proposed change: " + change.name %}
+{% set pageTitle = heading %}
+{% set address = "/proposed-changes/" + (change.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "Changes to published schemes", href: "/proposed-changes" }) }}
+{% endblock %}
+
+{% block content %}
+  {% if notRecorded %}
+    {% set notRecordedHtml %}
+      <p class="govuk-notification-banner__heading">Your change to the scheme is published</p>
+      {% if canRecord %}
+        <p class="govuk-body">The validator could not record that you approved it, so it is still on the list. Try to record it again. Do not review it again, as that would fill in what the page says over anything you corrected.</p>
+        <form method="post" action="{{ address }}/record" novalidate>
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+          {{ govukButton({ text: "Record my approval", preventDoubleClick: true, classes: "govuk-!-margin-bottom-0" }) }}
+        </form>
+      {% elif change.waiting %}
+        <p class="govuk-body">Your approval was not recorded, because the page has changed again since. Look at what it says now, and review it again. Anything you corrected may be filled in again with what the page says.</p>
+      {% else %}
+        <p class="govuk-body">This proposed change had already ended when you approved it, so your approval is not recorded here.</p>
+      {% endif %}
+    {% endset %}
+    {{ govukNotificationBanner({ html: notRecordedHtml, role: "alert" }) }}
+  {% endif %}
+
+  <span class="govuk-caption-l">{{ change.state }}</span>
+  <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+
+  {% if removed %}
+    {{ govukInsetText({ text: "This scheme is no longer in the published list, so there is nothing to approve. Reject the change to take it off the list." }) }}
+  {% elif change.waiting and change.outOfDate and not notRecorded %}
+    {{ govukInsetText({ text: "This scheme has been changed since the change to its page was found. What is published now is shown here." }) }}
+  {% elif change.withdrawn %}
+    {{ govukInsetText({ text: "The page went back to what it said before, so there is nothing to decide." }) }}
+  {% elif change.decision %}
+    {% set decisionHtml %}
+      {{ change.state }} by {{ change.decision.by }} on {{ change.decision.at }}{% if change.decision.reason %}:<br>{{ lines(change.decision.reason) }}{% else %}. This is the change as it was proposed. The person may have corrected it before they approved it, and the <a class="govuk-link" href="/schemes/{{ change.schemeId | urlencode }}">scheme</a> may have changed since.{% endif %}
+    {% endset %}
+    {{ govukInsetText({ html: decisionHtml, classes: "app-break-anywhere" }) }}
+  {% endif %}
+
+  {% if change.waiting and not canRecord and user.level == "change" %}
+    <div class="govuk-button-group">
+      {% if not removed %}{{ govukButton({ text: "Review this change", href: address + "/review" }) }}{% endif %}
+      <a class="govuk-link" href="{{ address }}/reject">Reject this change</a>
+    </div>
+  {% endif %}
+
+  {% set schemeHtml %}{% if removed %}{{ change.schemeId }}{% else %}<a class="govuk-link" href="/schemes/{{ change.schemeId | urlencode }}">{{ change.schemeId }}</a>{% endif %}{% endset %}
+  {% set pageHtml %}{% if change.link %}<a class="govuk-link" href="{{ change.link }}" rel="noreferrer noopener">{{ change.address }}</a>{% else %}{{ change.address }}{% endif %}{% endset %}
+  {% set rows = [
+    { key: { text: "Scheme" }, value: { html: schemeHtml, classes: "app-break-anywhere" } },
+    { key: { text: "Page that changed" }, value: { html: pageHtml, classes: "app-break-anywhere" } },
+    { key: { text: "Found" }, value: { text: change.foundAt } }
+  ] %}
+  {% if change.updatedAt %}
+    {% set rows = (rows.push({ key: { text: "Last updated" }, value: { text: change.updatedAt } }), rows) %}
+  {% endif %}
+  {{ govukSummaryList({ rows: rows }) }}
+
+  {% if not change.held %}
+    <p class="govuk-body">What changed on the page is no longer kept.</p>
+  {% else %}
+    <h2 class="govuk-heading-m">Details that differ</h2>
+    {% if items | length %}
+      <table class="govuk-table">
+        <caption class="govuk-table__caption govuk-visually-hidden">Details that the page now gives differently</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">Item</th>
+            <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">{{ "Published now" if change.waiting else "Published then" }}</th>
+            <th scope="col" class="govuk-table__header">{{ "The page says now" if change.waiting else "The page said" }}</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          {% for item in items %}
+            <tr class="govuk-table__row">
+              <th scope="row" class="govuk-table__header">{{ item.label }}
+                {% if item.unclear %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">{{ govukTag({ text: "Unclear", classes: "govuk-tag--yellow" }) }}</p>{% endif %}
+                {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">{{ problem }}</p>{% endfor %}
+              </th>
+              <td class="govuk-table__cell app-break-anywhere">{{ lines(item.published) }}</td>
+              <td class="govuk-table__cell app-break-anywhere">
+                {% for value in item.values %}
+                  <p class="govuk-body govuk-!-margin-bottom-1">{% if value.lines | length %}{{ lines(value.lines) }}{% else %}{{ value.asRead or "Does not fit" }}{% endif %}</p>
+                  {% if (value.lines | length) and value.asRead %}<p class="govuk-body-s govuk-!-margin-bottom-1">The site’s words: {{ value.asRead }}</p>{% endif %}
+                  {% for found in value.evidence %}{{ evidence(found, true) }}{% endfor %}
+                {% else %}
+                  The page no longer gives a value for this
+                {% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="govuk-body">None of the details the validator reads are different from what is published. Read the words that changed: they may still matter, for example if they say who can apply.</p>
+    {% endif %}
+
+    {% include "../../partials/changedLines.njk" %}
+  {% endif %}
+{% endblock %}

@@ -1,7 +1,7 @@
 import { currentRequestId } from '../../utils/requestContext'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
-import type { Answers, Check, CheckGroupList, Draft } from './types'
+import type { Answers, Check, CheckGroupList, Draft, ProposedChange, ProposedChangeSummary } from './types'
 
 export interface ValidatorApiSettings {
   url: string
@@ -82,6 +82,29 @@ export default class ValidatorApi implements Validator {
     return this.delete(`/v1/drafts/${encodeURIComponent(id)}`)
   }
 
+  async listProposedChanges(): Promise<ProposedChangeSummary[]> {
+    const call: Call = { method: 'GET', path: '/v1/proposed-changes' }
+    return (await this.call<{ changes: ProposedChangeSummary[] }>(call))!.changes
+  }
+
+  async getProposedChange(id: string): Promise<ProposedChange | undefined> {
+    return this.call<ProposedChange>({
+      method: 'GET',
+      path: `/v1/proposed-changes/${encodeURIComponent(id)}`,
+      notFoundIsUndefined: true,
+    })
+  }
+
+  async approveProposedChange(id: string, version: number, requestedBy: string): Promise<void> {
+    const path = `/v1/proposed-changes/${encodeURIComponent(id)}/approve`
+    await this.call({ method: 'POST', path, body: { version }, requestedBy })
+  }
+
+  async rejectProposedChange(id: string, version: number, reason: string, requestedBy: string): Promise<void> {
+    const path = `/v1/proposed-changes/${encodeURIComponent(id)}/reject`
+    await this.call({ method: 'POST', path, body: { version, reason }, requestedBy })
+  }
+
   private async delete(path: string): Promise<boolean> {
     try {
       await this.call({ method: 'DELETE', path })
@@ -121,7 +144,7 @@ export default class ValidatorApi implements Validator {
 
   private async call<T>(call: Call): Promise<T | undefined> {
     // What is called, for messages. Without an ID
-    const what = `${call.method} ${call.path.replace(/(\/v1\/(checks|drafts))\/(?!by-draft$)[^/]+/, '$1/(id)')}`
+    const what = `${call.method} ${call.path.replace(/(\/v1\/(checks|drafts|proposed-changes))\/(?!by-draft$)[^/]+/, '$1/(id)')}`
     const query = call.query ? `?${new URLSearchParams(call.query)}` : ''
     try {
       const res = await this.fetchFn(`${this.baseUrl}${call.path}${query}`, {
@@ -144,7 +167,7 @@ export default class ValidatorApi implements Validator {
         return undefined
       }
       // For a check, a 409 says why the page cannot be added. When deleting, it says why not
-      if (res.status === 409 && call.path.startsWith('/v1/drafts/') && call.method !== 'DELETE') {
+      if (res.status === 409 && /^\/v1\/(drafts|proposed-changes)\//.test(call.path) && call.method !== 'DELETE') {
         await res.body?.cancel()
         throw new ValidatorError('changed', `The funding validator returned 409: ${what}`)
       }

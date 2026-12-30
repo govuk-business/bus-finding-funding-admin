@@ -2,7 +2,16 @@ import isSecureAddress from '../../checks/addresses'
 import { draftName } from '../../checks/display'
 import type { Validator } from './validator'
 import ValidatorError from './validatorError'
-import type { Answers, Check, CheckGroup, CheckGroupList, Draft } from './types'
+import type {
+  Answers,
+  Check,
+  CheckGroup,
+  CheckGroupList,
+  Draft,
+  ProposedChange,
+  ProposedChangeState,
+  ProposedChangeSummary,
+} from './types'
 
 /** The most groups on one page of the list, as in the validator */
 export const PAGE_SIZE = 25
@@ -15,6 +24,8 @@ export default class FakeValidator implements Validator {
   readonly checks: Check[] = []
 
   readonly drafts = new Map<string, Draft>()
+
+  readonly proposedChanges = new Map<string, ProposedChange>()
 
   failWith?: ValidatorError
 
@@ -146,6 +157,48 @@ export default class FakeValidator implements Validator {
     }
     this.removeChecks(check => check.draftId === id)
     return this.drafts.delete(id)
+  }
+
+  async listProposedChanges(): Promise<ProposedChangeSummary[]> {
+    this.failIfAsked()
+    return [...this.proposedChanges.values()]
+      .filter(change => change.state === 'waiting-for-review')
+      .map(({ id, schemeId, schemeName, address, foundAt, updatedAt, items, outOfDate }) => ({
+        ...{ id, schemeId, schemeName, address, foundAt, updatedAt, outOfDate },
+        items: Object.keys(items ?? {}),
+      }))
+  }
+
+  async getProposedChange(id: string): Promise<ProposedChange | undefined> {
+    this.failIfAsked()
+    return this.proposedChanges.get(id)
+  }
+
+  async approveProposedChange(id: string, version: number, decidedBy: string): Promise<void> {
+    this.failIfAsked()
+    if (this.proposedChanges.get(id)?.state === 'approved') return
+    this.decideProposedChange(id, version, 'approved', { decidedBy, decidedAt: '2026-12-30T10:00:00Z', reason: null })
+  }
+
+  async rejectProposedChange(id: string, version: number, reason: string, decidedBy: string): Promise<void> {
+    this.failIfAsked()
+    this.decideProposedChange(id, version, 'rejected', { decidedBy, decidedAt: '2026-12-30T10:00:00Z', reason })
+  }
+
+  private decideProposedChange(
+    id: string,
+    version: number,
+    state: ProposedChangeState,
+    decision: ProposedChange['decision'],
+  ) {
+    const change = this.proposedChanges.get(id)
+    if (!change) {
+      throw new ValidatorError('not-found', 'The funding validator returned 404')
+    }
+    if (change.state !== 'waiting-for-review' || change.version !== version) {
+      throw new ValidatorError('changed', 'The funding validator returned 409')
+    }
+    this.proposedChanges.set(id, { ...change, version: version + 1, state, decision, outOfDate: null })
   }
 
   private removeChecks(gone: (check: Check) => boolean) {

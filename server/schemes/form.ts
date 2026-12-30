@@ -430,6 +430,45 @@ export function fromForm(sent: FormValues, scheme: Scheme, given: FormValues | u
   return errors.length ? { errors } : { scheme: changed as unknown as ChangedScheme, errors }
 }
 
+/** The questions for a type of scheme, with the fields of each */
+const questionsFor = (type: string): Array<[property: string, fields: string[]]> => [
+  ...fieldsFor(type).map((field): [string, string[]] => [field.property, namesOf(field)]),
+  ['areas', AREA_FIELDS],
+  ['amount', ['amountMin']],
+  ['amount', ['amountMax']],
+]
+
+/**
+ * The form for a scheme that changed while the person was working on it. Each question they changed stays as they left
+ * it, and the others are as they are now. Each end of the amount counts as a question.
+ *
+ * @param given what the form was given when it was opened. Without it, everything entered is kept
+ */
+export function onLatest(
+  sent: FormValues,
+  given: FormValues | undefined,
+  latest: FormValues,
+  type: string,
+): FormValues {
+  if (!given) return sent
+  const values: FormValues = {}
+  questionsFor(type).forEach(([, fields]) => {
+    const from = isSame(sent, given, fields) ? latest : sent
+    fields.forEach(name => {
+      values[name] = from[name] ?? ''
+    })
+  })
+  return values
+}
+
+/** The properties whose answers are not the same in two forms for a type of scheme */
+export function differing(form: FormValues, other: FormValues, type: string): string[] {
+  const names = questionsFor(type)
+    .filter(([, fields]) => !isSame(form, other, fields))
+    .map(([property]) => property)
+  return [...new Set(names)]
+}
+
 /** The fields that take more than one value: the checkboxes */
 const LIST_FIELDS = [
   ...FIELDS.filter(field => field.kind === 'checkboxes').map(field => field.property),

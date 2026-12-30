@@ -21,7 +21,7 @@ export default function schemeAddingRoutes({ fundingData }: Services): Router {
 
   /**
    * The schemes being added or just added, by their check ID: the scheme's ID, when, and whether it has been added. See
-   * the save button in schemeChanges.ts
+   * PressedOnce, which does the same for a change
    */
   const adding = new Map<string, { id: string; at: number; added: boolean }>()
   const forget = () => {

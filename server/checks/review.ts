@@ -131,7 +131,7 @@ export function savedDifferently(
 
 const isForType = (property: string, type: string) => !typeWith(property) || typeWith(property) === type
 
-const hrefOf = (property: string) => {
+export const hrefOf = (property: string) => {
   if (property === 'areas') return '#countries'
   return ['statusCheckedOn', 'checkedOn', 'reviewBy', 'closesOn'].includes(property)
     ? `#${property}-day`

@@ -1,4 +1,4 @@
-import type { Answers, Check, CheckGroupList, Draft } from './types'
+import type { Answers, Check, CheckGroupList, Draft, ProposedChange, ProposedChangeSummary } from './types'
 
 /**
  * Everything the website can ask of the funding validator. Pages reach it only through this. ValidatorApi is the real
@@ -58,4 +58,16 @@ export interface Validator {
    * deleteCheck does. Fails with `not-allowed` if it has been approved, or a page is still being checked for it
    */
   deleteDraft(id: string): Promise<boolean>
+  /** The changes to published schemes that are waiting for review, the one found first at the top */
+  listProposedChanges(): Promise<ProposedChangeSummary[]>
+  /** The proposed change, or undefined if there is none with that ID */
+  getProposedChange(id: string): Promise<ProposedChange | undefined>
+  /**
+   * Records that the person with this staff reference has approved a proposed change, once the scheme is changed in the
+   * funding data API. Saying so again changes nothing. Fails with `changed` if the proposal is no longer at this version,
+   * or is not waiting for review
+   */
+  approveProposedChange(id: string, version: number, decidedBy: string): Promise<void>
+  /** Records that the person with this staff reference has rejected a proposed change, and why. Fails in the same way */
+  rejectProposedChange(id: string, version: number, reason: string, decidedBy: string): Promise<void>
 }

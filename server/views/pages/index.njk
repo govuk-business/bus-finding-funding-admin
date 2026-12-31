@@ -15,6 +15,7 @@
         {% endif %}
         {% if checksOffered %}
           <li><a class="govuk-link" href="/checks">See checks of funding pages</a>{{ ", or ask for a page to be checked," if user.level == "change" }} to see what the funding validator reads from them.</li>
+          <li><a class="govuk-link" href="/proposed-changes">See changes to published schemes</a> that the funding validator proposes because their pages have changed{{ ", and approve or reject them" if user.level == "change" }}.</li>
         {% endif %}
       </ul>
 

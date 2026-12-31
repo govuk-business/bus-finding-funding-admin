@@ -31,6 +31,22 @@ declare module 'express-session' {
       /** New for each scheme, so that an earlier check page cannot add this one */
       checkId: string
     }
+    /** A proposed change, between its review and its approval. See server/routes/proposedChanges.ts */
+    proposedChange?: {
+      id: string
+      /** The versions of the proposed change and of the scheme that the person was shown */
+      version: number
+      schemeVersion: number
+      /** What the person entered, what the form was given, and what was published then, to show again */
+      sent: FormValues
+      given: FormValues
+      published: FormValues
+      scheme: ChangedScheme
+      /** New for each review, so that an earlier check page cannot approve this one */
+      checkId: string
+    }
+    /** The approval of a proposed change that was published but could not be recorded, for its page to offer it again */
+    proposedChangeNotRecorded?: { id: string; version: number; schemeId: string }
     /** The scheme whose change was just saved, for its page to say so once */
     schemeSaved?: string
     /** What the person has just deleted from the checks, to be said once on the list */

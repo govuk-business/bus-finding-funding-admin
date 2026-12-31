@@ -170,6 +170,48 @@ export interface Draft {
   decision?: Decision | null
 }
 
+/** `withdrawn` is one whose page went back to what it said before anyone decided. All but the first are final */
+export type ProposedChangeState = 'waiting-for-review' | 'approved' | 'rejected' | 'withdrawn'
+
+/** A data item that a changed page gives differently from what is published */
+export interface ProposedItem {
+  /** What was published when the change was found, or null if there was nothing */
+  published: unknown
+  mark: Mark
+  /** What the page says now. None if it no longer says */
+  values: FoundValue[]
+  /** Why a value does not fit the funding data API, in words that can be shown */
+  problems: string[]
+}
+
+/** A proposed change in the list, without its details */
+export interface ProposedChangeSummary {
+  id: string
+  schemeId: string
+  schemeName: string
+  address: string
+  foundAt: string
+  updatedAt: string
+  /** The names of the data items that differ. Empty if only other words of the page have changed */
+  items: string[]
+  /** Whether the scheme has been changed or removed since. Null if the validator could not tell */
+  outOfDate: boolean | null
+}
+
+/** A change to a published scheme for a person to decide about, because its page has changed */
+export interface ProposedChange extends Omit<ProposedChangeSummary, 'items'> {
+  /** Goes up with every change. Sent back with a decision */
+  version: number
+  state: ProposedChangeState
+  /** Under their names in the API. Null once it has ended and the copies of the page have been removed */
+  items: Record<string, ProposedItem> | null
+  /** Lines of an outside page, only ever shown as plain text. Null when `items` is */
+  linesRemoved: string[] | null
+  linesAdded: string[] | null
+  /** Null until a person has decided, and if it was withdrawn. The reason is only for a rejection */
+  decision: { decidedBy: string; decidedAt: string; reason: string | null } | null
+}
+
 /** Why another scheme may be the same as a draft's, strongest first */
 export type MatchReason = 'same-address' | 'same-provider-and-similar-name' | 'similar-name'
 

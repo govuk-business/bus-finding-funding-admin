@@ -3,7 +3,9 @@
   It uses the page's own values: see formPage in server/routes/schemeForm.ts. `adding` or `review` offers the ID, the
   type and the details for every type. `review` also shows what the funding validator found beside each question, and a
   box to tick for a blank that is meant: see showReview in server/routes/draftReview.ts. What its AI reader suggested
-  is tagged there, and is never filled in or ticked: see server/checks/review.ts
+  is tagged there, and is never filled in or ticked: see server/checks/review.ts. With `review.changing`, the review is
+  of a change to a published scheme, with the questions of the page that changes one: see
+  server/routes/proposedChanges.ts
 #}
 {% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
 {% from "govuk/components/date-input/macro.njk" import govukDateInput %}
@@ -31,6 +33,7 @@
 {# What the validator found for a question. The words are from an outside page, so they are only ever shown as text #}
 {% macro found(property) %}
   {% set item = review.items[property] %}
+  {% if item.published %}<p class="govuk-body-s govuk-!-margin-bottom-2 app-break-anywhere">Published now: {{ lines(item.published) }}</p>{% endif %}
   {% if item.unclear %}<p class="govuk-body govuk-!-margin-bottom-2">{{ govukTag({ text: "Unclear", classes: "govuk-tag--yellow" }) }}</p>{% endif %}
   {% for problem in item.problems %}<p class="govuk-body-s govuk-!-margin-bottom-2">{{ problem }}</p>{% endfor %}
   {% for value in item.values %}
@@ -39,7 +42,8 @@
     {% if (value.lines | length) and value.asRead %}<p class="govuk-body-s govuk-!-margin-bottom-1 app-break-anywhere">The site’s words: {{ value.asRead }}</p>{% endif %}
     {% for one in value.evidence %}{{ evidence(one, true) }}{% endfor %}
   {% else %}
-    <p class="govuk-body-s govuk-!-margin-bottom-2">{% if property == "id" %}Suggested from the provider and the name, unless you have changed it.{% elif property == "checkedOn" %}Today, unless you have changed it, as you are checking it now.{% else %}The pages give no value for this.{% endif %}</p>
+    {% if not review.changing %}<p class="govuk-body-s govuk-!-margin-bottom-2">{% if property == "id" %}Suggested from the provider and the name, unless you have changed it.{% elif property == "checkedOn" %}Today, unless you have changed it, as you are checking it now.{% else %}The pages give no value for this.{% endif %}</p>
+    {% elif item %}<p class="govuk-body-s govuk-!-margin-bottom-2">The page no longer gives a value for this.</p>{% endif %}
   {% endfor %}
   {% for part in item.parts %}
     {% set partHtml %}{{ evidence(part.evidence, true) }}{% endset %}
@@ -132,7 +136,7 @@
   {% if not required %}
     {# The GOV.UK radios never mark an empty value as chosen, so this one is marked here. On a review of something
        unclear, nothing is chosen until the person chooses #}
-    {% set choices = (choices.push({ value: "", text: noneText, checked: not values[property] and not (review and values[property] === undefined) }), choices) %}
+    {% set choices = (choices.push({ value: "", text: noneText, checked: not values[property] and not (review and not review.changing and values[property] === undefined) }), choices) %}
   {% endif %}
   {{ govukRadios({
     idPrefix: property,
@@ -150,7 +154,8 @@
   {{ choiceField(property, [{ code: "yes", name: "Yes" }, { code: "no", name: "No" }]) }}
 {% endmacro %}
 
-{% set everyType = adding or review %}
+{% set drafting = review and not review.changing %}
+{% set everyType = adding or drafting %}
 {% if everyType %}
 {{ startQuestion() }}
 {{ govukInput({
@@ -198,7 +203,8 @@
 {{ dateField("statusCheckedOn") }}
 {{ textField("replacedBy", "The ID of the scheme that takes over from this one, if there is one", false, "govuk-!-width-two-thirds") }}
 {{ textField("nextRound", "When it opens again, in words, for example Spring 2027") }}
-{{ dateField("checkedOn", "When someone last checked its details against its own page. For example, 27 3 2026") }}
+{# When a change is approved, it is that day #}
+{% if not review.changing %}{{ dateField("checkedOn", "When someone last checked its details against its own page. For example, 27 3 2026") }}{% endif %}
 {{ dateField("reviewBy") }}
 {{ dateField("closesOn") }}
 
@@ -209,7 +215,7 @@
 {{ checkboxesField("legalStructures", lists.legalStructures) }}
 
 <h2 class="govuk-heading-m">Where</h2>
-{% if not review %}<p class="govuk-body">Leave all of these empty if it covers the whole of the UK.</p>{% endif %}
+{% if not drafting %}<p class="govuk-body">Leave all of these empty if it covers the whole of the UK.</p>{% endif %}
 {{ startQuestion() }}
 {% set boxes = [] %}
 {% for name in areaNames.countries %}{% set boxes = (boxes.push({ value: name, text: name }), boxes) %}{% endfor %}
@@ -249,7 +255,7 @@
 {{ startQuestion() }}
 {{ govukInput({
   label: { text: "Smallest amount", classes: "govuk-label--s" },
-  hint: { text: "In whole pounds" if review else "In whole pounds. Leave empty if there is no smallest amount" },
+  hint: { text: "In whole pounds" if drafting else "In whole pounds. Leave empty if there is no smallest amount" },
   id: "amountMin",
   name: "amountMin",
   inputmode: "numeric",
@@ -262,7 +268,7 @@
 {{ blankBox("amountMin") }}
 {{ govukInput({
   label: { text: "Largest amount", classes: "govuk-label--s" },
-  hint: { text: "In whole pounds" if review else "In whole pounds. Leave empty if there is no limit" },
+  hint: { text: "In whole pounds" if drafting else "In whole pounds. Leave empty if there is no limit" },
   id: "amountMax",
   name: "amountMax",
   inputmode: "numeric",

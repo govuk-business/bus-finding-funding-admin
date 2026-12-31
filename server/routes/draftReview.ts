@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express'
 import { draftName, draftShown, foundShown } from '../checks/display'
 import publish, { type Approved } from '../checks/publishing'
+import { LONGEST_REASON, reasonFrom } from '../checks/rejection'
 import {
   answersFrom,
   blankBoxes,
@@ -21,22 +22,9 @@ import { fieldErrors, idProblem, type FieldError, type FormValues } from '../sch
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import { ID } from './checks'
-import { ALREADY_USED, formPage, sentValues } from './schemeForm'
+import { ALREADY_USED, formPage, givenIn, sentValues } from './schemeForm'
 
 const NO_ANSWER = 'Still to be answered'
-
-/** The longest reason for rejecting a draft. The validator takes no more */
-const LONGEST_REASON = 500
-
-/** What the form was given when it was opened, which it sends back, or undefined if that cannot be read */
-function givenIn(values: FormValues): FormValues | undefined {
-  try {
-    const given: unknown = JSON.parse(String(values.given))
-    return given && typeof given === 'object' ? sentValues(given as Record<string, unknown>) : undefined
-  } catch {
-    return undefined
-  }
-}
 
 interface ReviewPage {
   values: FormValues
@@ -281,16 +269,13 @@ export default function draftReviewRoutes(validator: Validator, { fundingData }:
   router.post('/drafts/:id/reject', needs('change'), async (req: Request<{ id: string }>, res: Response) => {
     const draft = await draftFor(req, res)
     if (!draft) return
-    const sent = req.body as { version?: unknown; reason?: unknown }
-    // A browser sends a new line as two characters, which would count twice
-    const reason = typeof sent.reason === 'string' ? sent.reason.replace(/\r\n?/g, '\n').trim() : ''
-    if (sent.version !== String(draft.version)) {
+    const { reason, problem } = reasonFrom(req.body)
+    if ((req.body as { version?: unknown }).version !== String(draft.version)) {
       showReject(res, draft, { reason, changed: true }, 409)
       return
     }
-    if (!reason || reason.length > LONGEST_REASON) {
-      const text = reason ? `Enter a reason of ${LONGEST_REASON} characters or fewer` : 'Enter why you are rejecting it'
-      showReject(res, draft, { reason, errors: [{ href: '#reason', text }] }, 400)
+    if (problem) {
+      showReject(res, draft, { reason, errors: [{ href: '#reason', text: problem }] }, 400)
       return
     }
     try {

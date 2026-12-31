@@ -37,7 +37,12 @@
 
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <p class="govuk-body">This is the scheme as it is published, with what the page now says beside the questions it is about. Check each one against {% if change.link %}<a class="govuk-link" href="{{ change.link }}" rel="noreferrer noopener">the page</a>{% else %}the page{% endif %}, correct what you need to, then continue. Nothing is published yet.</p>
+      {% if change.pageChanged %}
+        <p class="govuk-body">This is the scheme as it is published, with what the page now says beside the questions it is about. Check each one against {% if change.link %}<a class="govuk-link" href="{{ change.link }}" rel="noreferrer noopener">the page</a>{% else %}the page{% endif %}, correct what you need to, then continue. Nothing is published yet.</p>
+      {% else %}
+        <p class="govuk-body">This is the scheme as it is published, with anything you have decided. Correct what you need to, then continue. Nothing is published yet.</p>
+      {% endif %}
+      {% if change.toClose %}{% include "../../partials/reasonsToClose.njk" %}{% endif %}
       {% if review.filledIn | length %}
         <h2 class="govuk-heading-s">Filled in with what the page now says, unless you have changed it</h2>
         <ul class="govuk-list govuk-list--bullet">
@@ -55,7 +60,7 @@
         <h2 class="govuk-heading-s">The date to check this scheme again has passed</h2>
         <p class="govuk-body">It was {{ lines(reviewByPassed) }}. Under <a class="govuk-link" href="#reviewBy-day">Check again by</a>, enter a later date, or leave it empty.</p>
       {% endif %}
-      {% include "../../partials/changedLines.njk" %}
+      {% if change.pageChanged %}{% include "../../partials/changedLines.njk" %}{% endif %}
     </div>
   </div>
 

@@ -163,8 +163,9 @@ export default class FakeValidator implements Validator {
     this.failIfAsked()
     return [...this.proposedChanges.values()]
       .filter(change => change.state === 'waiting-for-review')
-      .map(({ id, schemeId, schemeName, address, foundAt, updatedAt, items, outOfDate }) => ({
-        ...{ id, schemeId, schemeName, address, foundAt, updatedAt, outOfDate },
+      .map(({ id, schemeId, schemeName, address, reasons, closingDatePassed, items, ...rest }) => ({
+        ...{ id, schemeId, schemeName, address, reasons, closingDatePassed },
+        ...{ foundAt: rest.foundAt, updatedAt: rest.updatedAt, outOfDate: rest.outOfDate },
         items: Object.keys(items ?? {}),
       }))
   }

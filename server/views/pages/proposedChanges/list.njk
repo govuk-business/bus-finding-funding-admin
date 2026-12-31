@@ -13,11 +13,11 @@
 {% block content %}
   <h1 class="govuk-heading-l">Changes to published schemes</h1>
 
-  <p class="govuk-body govuk-!-width-two-thirds">The funding validator reads the page of each published scheme again from time to time. A scheme is listed here if its page has changed. Nothing about the scheme changes until a person approves it.</p>
+  <p class="govuk-body govuk-!-width-two-thirds">The funding validator reads the page of each published scheme again from time to time. It also looks each day for schemes whose closing date has passed. A scheme is listed here if its page has changed or gone, or if its closing date has passed. Nothing about the scheme changes until a person approves it.</p>
 
   {% if rows | length %}
     <table class="govuk-table">
-      <caption class="govuk-table__caption govuk-visually-hidden">Schemes whose pages have changed, the one found first at the top</caption>
+      <caption class="govuk-table__caption govuk-visually-hidden">Schemes with something to decide, the one found first at the top</caption>
       <thead class="govuk-table__head">
         <tr class="govuk-table__row">
           <th scope="col" class="govuk-table__header govuk-!-width-one-quarter">Scheme</th>
@@ -32,7 +32,9 @@
             <th scope="row" class="govuk-table__header app-break-anywhere"><a class="govuk-link" href="{{ row.href }}">{{ row.name }}</a></th>
             <td class="govuk-table__cell app-break-anywhere">{{ row.address }}</td>
             <td class="govuk-table__cell">
-              The page has changed: {% if row.differs | length %}{{ row.differs | join(", ") }}{% else %}only words the validator does not read as details{% endif %}
+              {% if row.pageGone %}<p class="govuk-body govuk-!-margin-bottom-1">The page has gone</p>{% endif %}
+              {% if row.closingDatePassed %}<p class="govuk-body govuk-!-margin-bottom-1">The closing date has passed: {{ row.closingDatePassed }}</p>{% endif %}
+              {% if row.pageChanged %}<p class="govuk-body govuk-!-margin-bottom-1">The page has changed: {% if row.differs | length %}{{ row.differs | join(", ") }}{% else %}only words the validator does not read as details{% endif %}</p>{% endif %}
               {% if row.outOfDate %}<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-0">{{ govukTag({ text: "Scheme changed since", classes: "govuk-tag--yellow" }) }}</p>{% endif %}
             </td>
             <td class="govuk-table__cell">{{ row.foundAt }}</td>

@@ -184,27 +184,39 @@ export interface ProposedItem {
   problems: string[]
 }
 
+/** Why there is something to decide about a published scheme. The last two are reasons to close it */
+export type ProposedChangeReason = 'page-changed' | 'page-gone' | 'closing-date-passed'
+
 /** A proposed change in the list, without its details */
 export interface ProposedChangeSummary {
   id: string
   schemeId: string
   schemeName: string
   address: string
+  /** At least one */
+  reasons: ProposedChangeReason[]
+  /** The closing date that is published, if that is a reason */
+  closingDatePassed: string | null
   foundAt: string
   updatedAt: string
-  /** The names of the data items that differ. Empty if only other words of the page have changed */
+  /** The names of the data items that differ. Empty if only other words of the page have changed, or none have */
   items: string[]
   /** Whether the scheme has been changed or removed since. Null if the validator could not tell */
   outOfDate: boolean | null
 }
 
-/** A change to a published scheme for a person to decide about, because its page has changed */
+/** Something for a person to decide about a published scheme */
 export interface ProposedChange extends Omit<ProposedChangeSummary, 'items'> {
   /** Goes up with every change. Sent back with a decision */
   version: number
   state: ProposedChangeState
   /** Under their names in the API. Null once it has ended and the copies of the page have been removed */
   items: Record<string, ProposedItem> | null
+  /** How it is known that the page has gone, if that is a reason */
+  pageGone: { sentToHomePage: boolean; foundAt: string } | null
+  /** What the page said the last time it was read, if there is a reason to close the scheme. Null if it was never read.
+   * The lines are null once the copy is removed, and are only ever shown as plain text */
+  lastRead: { readAt: string; lines: string[] | null } | null
   /** Lines of an outside page, only ever shown as plain text. Null when `items` is */
   linesRemoved: string[] | null
   linesAdded: string[] | null

@@ -1,0 +1,84 @@
+{% extends "../../partials/layout.njk" %}
+
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/date-input/macro.njk" import govukDateInput %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+
+{% set heading = "Has " + change.name + " closed?" %}
+{% set pageTitle = ("Error: " if errors | length else "") + heading %}
+{% set address = "/proposed-changes/" + (change.id | urlencode) %}
+
+{% block beforeContent %}
+  {{ govukBackLink({ text: "The proposed change", href: address }) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if errors | length %}
+        {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
+      {% endif %}
+      {% if changed %}
+        {{ govukNotificationBanner({ text: "The scheme or its page has changed since you opened this, so nothing has been saved. Read it again, then continue.", role: "alert" }) }}
+      {% endif %}
+
+      <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
+      {% include "../../partials/reasonsToClose.njk" %}
+      <p class="govuk-body">Check with {% if change.link %}<a class="govuk-link" href="{{ change.link }}" rel="noreferrer noopener">the scheme’s page</a>{% else %}the scheme’s page{% endif %} or its provider. Nothing is published until you approve it on the next page.</p>
+
+      {% set stillOpenHtml %}
+        {% if asksDate %}
+          {{ govukDateInput({
+            id: "closesOn",
+            namePrefix: "closesOn",
+            fieldset: { legend: { text: "New closing date" } },
+            hint: { text: "For example, 27 3 2027. Leave it empty if there is no closing date any more" },
+            errorMessage: { text: errorFor.closesOn } if errorFor.closesOn else undefined,
+            items: [
+              { name: "day", label: "Day", classes: "govuk-input--width-2" + (" govuk-input--error" if errorFor.closesOn), value: values["closesOn-day"] },
+              { name: "month", label: "Month", classes: "govuk-input--width-2" + (" govuk-input--error" if errorFor.closesOn), value: values["closesOn-month"] },
+              { name: "year", label: "Year", classes: "govuk-input--width-4" + (" govuk-input--error" if errorFor.closesOn), value: values["closesOn-year"] }
+            ]
+          }) }}
+        {% endif %}
+        {% if asksPage %}
+          {{ govukInput({
+            id: "url",
+            name: "url",
+            label: { text: "Its new web page" },
+            hint: { text: "Starting with https://" },
+            value: values.url,
+            spellcheck: false,
+            errorMessage: { text: errorFor.url } if errorFor.url else undefined
+          }) }}
+        {% endif %}
+      {% endset %}
+
+      <form method="post" action="{{ address }}/close" novalidate>
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <input type="hidden" name="schemeVersion" value="{{ schemeVersion }}">
+        {{ govukRadios({
+          idPrefix: "decision",
+          name: "decision",
+          fieldset: { legend: { text: "Has it closed?", classes: "govuk-fieldset__legend--m" } },
+          value: values.decision,
+          errorMessage: { text: errorFor.decision } if errorFor.decision else undefined,
+          items: [
+            { value: "closed-cyclical", text: "Closed until the next round", hint: { text: "It is expected to open again" } },
+            { value: "closed-permanent", text: "Closed for good", hint: { text: "It will not open again" } },
+            { value: "open", text: "Still open", conditional: { html: stillOpenHtml } }
+          ]
+        }) }}
+        {{ govukButton({ text: "Continue", preventDoubleClick: true }) }}
+      </form>
+
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}/review">Change something else about the scheme</a></p>
+      <p class="govuk-body"><a class="govuk-link" href="{{ address }}">Cancel and go back to the proposed change</a></p>
+    </div>
+  </div>
+{% endblock %}

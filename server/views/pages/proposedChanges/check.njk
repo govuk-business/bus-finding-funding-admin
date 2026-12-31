@@ -9,7 +9,7 @@
 {% set address = "/proposed-changes/" + (change.id | urlencode) %}
 
 {% block beforeContent %}
-  {{ govukBackLink({ text: "Back", href: address + "/review?from=check" }) }}
+  {{ govukBackLink({ text: "Back", href: address + ("/close" if closing else "/review") + "?from=check" }) }}
 {% endblock %}
 
 {% block content %}
@@ -41,7 +41,7 @@
         <p class="govuk-body">Nothing that is published will change.</p>
       {% endif %}
 
-      <p class="govuk-body">Approving this says that you have checked the scheme against its page today. It takes the change off the list. Find funding shows what changes within 5 minutes.</p>
+      <p class="govuk-body">Approving this says that you have checked the scheme today. It takes the change off the list. Find funding shows what changes within 5 minutes.</p>
 
       <form method="post" action="{{ address }}/approve" novalidate>
         <input type="hidden" name="_csrf" value="{{ csrfToken }}">

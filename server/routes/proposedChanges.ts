@@ -9,9 +9,28 @@ import type { ProposedChange } from '../data/validator/types'
 import type { Validator } from '../data/validator/validator'
 import ValidatorError from '../data/validator/validatorError'
 import { changeShown, itemsShown, summaryShown } from '../proposedChanges/display'
-import { checkedOn, isAsked, isFilledIn, reviewForm } from '../proposedChanges/review'
+import {
+  asksDate,
+  asksPage,
+  dateFrom,
+  decisionErrors,
+  decisionIn,
+  isClosed,
+  isToClose,
+  withDecision,
+} from '../proposedChanges/closing'
+import { checkedOn, isAsked, isFilledIn, reviewForm, statusCheckedOn } from '../proposedChanges/review'
 import { LABELS, shown, shownChanges } from '../schemes/display'
-import { differing, fieldErrors, fromForm, onLatest, toForm, type FieldError, type FormValues } from '../schemes/form'
+import {
+  differing,
+  errorsByField,
+  fieldErrors,
+  fromForm,
+  onLatest,
+  toForm,
+  type FieldError,
+  type FormValues,
+} from '../schemes/form'
 import type { Services } from '../services'
 import { needs } from '../signIn/levels'
 import PressedOnce from '../utils/pressedOnce'
@@ -60,8 +79,9 @@ function enteredIn(body: Record<string, unknown>): FormValues {
 }
 
 /**
- * Pages to see the changes the funding validator proposes to published schemes, because their pages have changed, and to
- * decide about each. A person reviews one on the form that changes a scheme, checks what would change, and approves it.
+ * Pages to see the changes the funding validator proposes to published schemes, and to decide about each. A person reviews
+ * one on the form that changes a scheme, checks what would change, and approves it. If the scheme's page has gone or its
+ * closing date has passed, a short page first asks whether it has closed.
  *
  * Approving changes the scheme in the funding data API first, against the version the person was shown, and then tells
  * the validator. The API refuses a second change against the same version, so it cannot be made twice. If the validator
@@ -145,6 +165,43 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
     showReview(res, reviewed, { values, changed }, 409)
   }
 
+  /** Keeps what the person entered for the check page, or shows the review with what is wrong */
+  const startCheck = (
+    req: IdRequest,
+    res: Response,
+    reviewed: Reviewed,
+    { sent, given, published, closing }: Pick<Pending, 'sent' | 'closing'> & Partial<Pending>,
+  ) => {
+    const { change, held, lists } = reviewed
+    // Compared with what is published, so that what was filled in from the page counts as a change
+    const { scheme, errors } = fromForm(sent, held.scheme, publishedForm(reviewed), lists)
+    if (!scheme) {
+      showReview(res, reviewed, { values: sent, errors }, 400)
+      return
+    }
+    // Approving says that the scheme was checked today, which the API refuses if it was to be checked again before then
+    if (hasPassed(scheme.reviewBy)) {
+      const text = 'Check again by: this date has passed. Enter a later date, or leave it empty'
+      showReview(res, reviewed, { values: sent, errors: [{ href: '#reviewBy-day', text }] }, 400)
+      return
+    }
+    // What changed on the page as well is reviewed before it can be approved
+    const toReview = !!closing && change.reasons.includes('page-changed')
+    req.session.proposedChange = {
+      id: change.id,
+      version: change.version,
+      schemeVersion: held.version,
+      sent,
+      given: given ?? givenTo(reviewed),
+      published: published ?? publishedForm(reviewed),
+      scheme,
+      checkId: randomUUID(),
+      closing,
+      toReview,
+    }
+    res.redirect(303, `${addressOf(change.id)}/${toReview ? 'review?from=check' : 'check'}`)
+  }
+
   const pendingFor = (req: IdRequest): Pending | undefined => {
     const pending = req.session.proposedChange
     return pending?.id === req.params.id ? pending : undefined
@@ -205,6 +262,9 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
       removed: waiting && !held,
       notRecorded: notRecorded && change.state !== 'approved',
       canRecord,
+      // Once it is closed, there is only the rest of the scheme to review
+      toClose: isToClose(change) && !!held && !isClosed(held.scheme),
+      closed: isToClose(change) && !!held && isClosed(held.scheme),
     })
   })
 
@@ -221,7 +281,7 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
   router.post('/proposed-changes/:id/review', needs('change'), async (req: IdRequest, res: Response) => {
     const reviewed = await reviewedFor(req, res)
     if (!reviewed) return
-    const { change, held, lists } = reviewed
+    const { change, held } = reviewed
     const body = sentValues(req.body)
     const sent = enteredIn(req.body)
     const given = givenIn(body)
@@ -230,29 +290,69 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
       showLatest(res, reviewed, { sent, given, published })
       return
     }
-    // Compared with what is published, so that what was filled in from the page counts as a change
-    const { scheme, errors } = fromForm(sent, held.scheme, publishedForm(reviewed), lists)
-    if (!scheme) {
-      showReview(res, reviewed, { values: sent, errors }, 400)
-      return
-    }
-    // Approving says that the scheme was checked today, which the API refuses if it was to be checked again before then
-    if (hasPassed(scheme.reviewBy)) {
-      const text = 'Check again by: this date has passed. Enter a later date, or leave it empty'
-      showReview(res, reviewed, { values: sent, errors: [{ href: '#reviewBy-day', text }] }, 400)
-      return
-    }
-    req.session.proposedChange = {
-      id: change.id,
+    startCheck(req, res, reviewed, { sent, given, published })
+  })
+
+  const showClose = (
+    res: Response,
+    { change, held }: Reviewed,
+    values: Record<string, string>,
+    { errors = [], changed = false }: { errors?: FieldError[]; changed?: boolean } = {},
+    status = 200,
+  ) => {
+    res.status(status).render('pages/proposedChanges/close', {
+      change: changeShown(change),
       version: change.version,
       schemeVersion: held.version,
-      sent,
-      given: given ?? givenTo(reviewed),
-      published: published ?? publishedForm(reviewed),
-      scheme,
-      checkId: randomUUID(),
+      asksDate: asksDate(change),
+      asksPage: asksPage(change),
+      values,
+      errors,
+      errorFor: errorsByField(errors),
+      changed,
+    })
+  }
+
+  /** As reviewedFor, if there is a reason to close the scheme and nobody has. Otherwise goes to the change's page */
+  const toCloseFor = async (req: IdRequest, res: Response): Promise<Reviewed | undefined> => {
+    const reviewed = await reviewedFor(req, res)
+    if (!reviewed) return undefined
+    if (isToClose(reviewed.change) && !isClosed(reviewed.held.scheme)) return reviewed
+    res.redirect(303, addressOf(reviewed.change.id))
+    return undefined
+  }
+
+  router.get('/proposed-changes/:id/close', needs('change'), async (req: IdRequest, res: Response) => {
+    const reviewed = await toCloseFor(req, res)
+    if (!reviewed) return
+    // Back from the check page: what the person decided
+    const pending = req.query.from === 'check' ? pendingFor(req) : undefined
+    if (pending?.closing) {
+      const changed = !isAsShown(reviewed, pending)
+      showClose(res, reviewed, pending.closing, { changed }, changed ? 409 : 200)
+      return
     }
-    res.redirect(303, `${addressOf(change.id)}/check`)
+    const { change, held } = reviewed
+    showClose(res, reviewed, isFilledIn(change, held.scheme, 'closesOn') ? dateFrom(givenTo(reviewed)) : {})
+  })
+
+  router.post('/proposed-changes/:id/close', needs('change'), async (req: IdRequest, res: Response) => {
+    const reviewed = await toCloseFor(req, res)
+    if (!reviewed) return
+    const { change, held, lists } = reviewed
+    const body = req.body as Record<string, unknown>
+    const entered = decisionIn(body)
+    if (body.version !== String(change.version) || body.schemeVersion !== String(held.version)) {
+      showClose(res, reviewed, entered, { changed: true }, 409)
+      return
+    }
+    const errors = decisionErrors(change, entered, lists, today())
+    if (errors.length) {
+      showClose(res, reviewed, entered, { errors }, 400)
+      return
+    }
+    const sent = withDecision(change, held.scheme, givenTo(reviewed), entered, statusCheckedOn(today()))
+    startCheck(req, res, reviewed, { sent, closing: entered })
   })
 
   router.get('/proposed-changes/:id/check', needs('change'), async (req: IdRequest, res: Response) => {
@@ -268,9 +368,14 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
       showLatest(res, reviewed, pending)
       return
     }
+    if (pending.toReview) {
+      res.redirect(303, `${addressOf(change.id)}/review?from=check`)
+      return
+    }
     res.render('pages/proposedChanges/check', {
       change: changeShown(change),
       checkId: pending.checkId,
+      closing: !!pending.closing,
       changes: shownChanges({ ...held.scheme }, { ...pending.scheme, checkedOn: today() }, lists),
     })
   })
@@ -283,7 +388,7 @@ export default function proposedChangeRoutes(validator: Validator, { fundingData
       return
     }
     // A check page for an earlier review, perhaps in another tab: show the one that is waiting instead
-    if ((req.body as { check?: unknown }).check !== pending.checkId) {
+    if (pending.toReview || (req.body as { check?: unknown }).check !== pending.checkId) {
       res.redirect(303, `${addressOf(pending.id)}/check`)
       return
     }

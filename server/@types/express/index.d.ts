@@ -44,6 +44,10 @@ declare module 'express-session' {
       scheme: ChangedScheme
       /** New for each review, so that an earlier check page cannot approve this one */
       checkId: string
+      /** What the person entered on the page about closing the scheme, to go back to it */
+      closing?: Record<string, string>
+      /** Whether the page has changed too, and what changed has not been reviewed yet. It cannot be approved until then */
+      toReview?: boolean
     }
     /** The approval of a proposed change that was published but could not be recorded, for its page to offer it again */
     proposedChangeNotRecorded?: { id: string; version: number; schemeId: string }

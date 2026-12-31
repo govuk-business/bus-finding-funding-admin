@@ -386,6 +386,7 @@ On the GOV.UK Business platform on AWS, the same image will run on Kubernetes, w
 | Why a value read by AI is never filled in | `readValue` in `server/checks/review.ts` |
 | Publishing an approved draft, once and only once | `server/checks/publishing.ts` |
 | Which values of a proposed change are filled in, and why the others are not | `server/proposedChanges/review.ts` |
+| What a person is asked when a scheme may have closed | `server/proposedChanges/closing.ts` |
 | Approving a proposed change, and what happens if a step fails | `server/routes/proposedChanges.ts` |
 | The questions about a scheme, on the add, change and review pages | `server/views/partials/schemeQuestions.njk` |
 | The pages | `server/routes`, and `server/views/pages` |

@@ -3,7 +3,8 @@ import isSecureAddress from '../checks/addresses'
 import { hrefOf } from '../checks/review'
 import type { Lists, Scheme } from '../data/fundingData/types'
 import type { ProposedChange, ProposedChangeSummary, ProposedItem } from '../data/validator/types'
-import { dateTimeShown, ORDER, shown } from '../schemes/display'
+import { dateShown, dateTimeShown, ORDER, shown } from '../schemes/display'
+import { isToClose } from './closing'
 
 /**
  * How proposed changes to published schemes are shown to people. The words of the page are passed on as they are and
@@ -22,11 +23,19 @@ const inOrder = (a: string, b: string) => {
   return place(a) - place(b) || a.localeCompare(b)
 }
 
+/** Why it is there. At least one is true */
+const reasonsShown = ({ reasons, closingDatePassed }: Pick<ProposedChange, 'reasons' | 'closingDatePassed'>) => ({
+  pageChanged: reasons.includes('page-changed'),
+  pageGone: reasons.includes('page-gone'),
+  closingDatePassed: reasons.includes('closing-date-passed') && closingDatePassed && dateShown(closingDatePassed),
+})
+
 export function summaryShown(change: ProposedChangeSummary) {
   return {
     href: `/proposed-changes/${encodeURIComponent(change.id)}`,
     name: change.schemeName,
     address: change.address,
+    ...reasonsShown(change),
     differs: [...change.items].sort(inOrder).map(labelOf),
     foundAt: dateTimeShown(change.foundAt),
     outOfDate: change.outOfDate === true,
@@ -64,6 +73,11 @@ export function changeShown(change: ProposedChange) {
     state: STATES[change.state] ?? change.state,
     waiting: change.state === 'waiting-for-review',
     withdrawn: change.state === 'withdrawn',
+    ...reasonsShown(change),
+    toClose: isToClose(change),
+    sentToHomePage: change.pageGone?.sentToHomePage === true,
+    goneFoundAt: change.pageGone && dateTimeShown(change.pageGone.foundAt),
+    lastRead: change.lastRead && { at: dateTimeShown(change.lastRead.readAt), lines: change.lastRead.lines },
     approved: change.state === 'approved',
     outOfDate: change.outOfDate === true,
     address: change.address,

@@ -21,11 +21,11 @@
         {{ govukErrorSummary({ titleText: "There is a problem", errorList: errors }) }}
       {% endif %}
       {% if changed %}
-        {{ govukNotificationBanner({ text: "This changed while you were working on it, because the page changed again, so it has not been rejected. Look at it again before you decide.", role: "alert" }) }}
+        {{ govukNotificationBanner({ text: "This changed while you were working on it, because there was something new to decide about, so it has not been rejected. Look at it again before you decide.", role: "alert" }) }}
       {% endif %}
 
       <h1 class="govuk-heading-l app-break-anywhere">{{ heading }}</h1>
-      <p class="govuk-body">The published scheme stays as it is. A rejected change cannot be approved later. It comes back only if the page changes again.</p>
+      <p class="govuk-body">The published scheme stays as it is. A rejected change cannot be approved later. It comes back only if {% if change.toClose %}another closing date passes, or the page changes, or it is read again and then goes{% else %}the page changes again{% endif %}.</p>
 
       <form method="post" action="{{ address }}/reject" novalidate>
         <input type="hidden" name="_csrf" value="{{ csrfToken }}">

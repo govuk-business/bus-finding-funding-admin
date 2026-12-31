@@ -45,6 +45,10 @@ const aChange = (changes: Partial<ProposedChange> = {}): ProposedChange => ({
   schemeId: loan.id,
   schemeName: loan.name,
   address: page,
+  reasons: ['page-changed'],
+  closingDatePassed: null,
+  pageGone: null,
+  lastRead: null,
   foundAt: '2026-12-30T10:02:00Z',
   updatedAt: '2026-12-30T10:02:00Z',
   items: {
@@ -164,7 +168,7 @@ describe('a proposed change', () => {
 
     const text = words((await agent.get(address).expect(200)).text)
 
-    expect(text).toContain('This scheme has been changed since the change to its page was found')
+    expect(text).toContain('This scheme has been changed since this was found')
     expect(text).toContain('1 February 2027')
   })
 
@@ -194,7 +198,7 @@ describe('a proposed change', () => {
       aChange({ state: 'withdrawn', items: null, linesRemoved: null, linesAdded: null }),
     )
     const later = (await agent.get(address).expect(200)).text
-    expect(later).toContain('The page went back to what it said before')
+    expect(later).toContain('There is no longer a reason for it')
     expect(later).toContain('What changed on the page is no longer kept')
   })
 
@@ -515,7 +519,7 @@ describe('approving when something fails', () => {
     await agent.post(`${address}/record`).type('form').send(form).expect(303).expect('Location', address)
 
     const { text } = await agent.get(address).expect(200)
-    expect(text).toContain('the page has changed again since')
+    expect(text).toContain('there was something new to decide about since')
     expect(text).toContain(`href="${address}/review"`)
     expect((await agent.get(address).expect(200)).text).not.toContain('Your change to the scheme is published')
     await agent.post(`${address}/record`).type('form').send(form).expect(303).expect('Location', address)
@@ -576,5 +580,272 @@ describe('rejecting a proposed change', () => {
     expect(res.text).toContain('it has not been rejected')
     expect(res.text).toContain('Only reworded')
     expect(proposed().state).toBe('waiting-for-review')
+  })
+})
+
+describe('a scheme that may have closed', () => {
+  const none = { items: {}, linesRemoved: [], linesAdded: [] }
+  const lastRead = { readAt: '2026-12-23T09:00:00Z', lines: ['Growth <b>loan</b>', 'Apply by 31 January'] }
+  const datePassed = (changes: Partial<ProposedChange> = {}) =>
+    aChange({ ...none, reasons: ['closing-date-passed'], closingDatePassed: '2026-01-31', lastRead, ...changes })
+  const gone = (changes: Partial<ProposedChange> = {}) =>
+    aChange({
+      ...none,
+      reasons: ['page-gone'],
+      pageGone: { sentToHomePage: false, foundAt: '2026-12-30T10:01:00Z' },
+      lastRead,
+      ...changes,
+    })
+  const inYears = (years: number) => String(Number(today().slice(0, 4)) + years)
+
+  async function toClose(change: ProposedChange) {
+    const all = await signedInWith(change)
+    const close = `${address}/close`
+    const decide = async (answers: Record<string, string>) =>
+      all.agent
+        .post(close)
+        .type('form')
+        .send({ ...formIn((await all.agent.get(close).expect(200)).text, close), ...answers })
+    return { ...all, close, decide }
+  }
+
+  it('is on the list with each reason', async () => {
+    const { agent } = await signedInWith(
+      aChange({ reasons: ['page-changed', 'page-gone', 'closing-date-passed'], closingDatePassed: '2026-01-31' }),
+    )
+
+    const text = words((await agent.get('/proposed-changes').expect(200)).text)
+
+    expect(text).toContain('The page has gone')
+    expect(text).toContain('The closing date has passed: 31 January 2026')
+    expect(text).toContain('The page has changed: Amount')
+  })
+
+  it('says why, and shows what the page last said as text only', async () => {
+    const { agent } = await signedInWith(gone())
+
+    const { text } = await agent.get(address).expect(200)
+
+    expect(words(text)).toContain('The site says there is no such page. This was found on 30 December 2026')
+    expect(words(text)).toContain('Read on 23 December 2026')
+    expect(text).toContain('Growth &lt;b&gt;loan&lt;/b&gt;')
+    expect(text).not.toContain('Details that differ')
+    expect(text).not.toContain('Words that changed on the page')
+    expect(text).toContain(`href="${address}/close"`)
+    expect(text).toContain(`href="${address}/reject"`)
+  })
+
+  it.each([
+    [{ pageGone: { sentToHomePage: true, foundAt: '2026-12-30T10:01:00Z' } }, 'sends the reader to its home page'],
+    [{ lastRead: null }, 'The validator has not read this page before'],
+    [{ lastRead: { readAt: '2026-12-23T09:00:00Z', lines: null } }, 'What it said is no longer kept'],
+  ])('says what is known about the page: %j', async (changes, expected) => {
+    const { agent } = await signedInWith(gone(changes))
+    expect(words((await agent.get(address).expect(200)).text)).toContain(expected)
+  })
+
+  it('chooses nothing for the person, and needs an answer', async () => {
+    const { agent, close, decide, held } = await toClose(datePassed())
+    expect(formIn((await agent.get(close).expect(200)).text, close)).not.toHaveProperty('decision')
+
+    const res = await decide({})
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('href="#decision"')
+    expect((await held()).version).toBe(1)
+  })
+
+  it.each(['closed-cyclical', 'closed-permanent'])('is closed as %s only once it is approved', async decision => {
+    const { agent, decide, approve, held, proposed } = await toClose(datePassed())
+
+    const res = await decide({ decision })
+    expect(res.status).toBe(303)
+    expect(res.headers.location).toBe(`${address}/check`)
+    const { text } = await agent.get(`${address}/check`).expect(200)
+    expect(text).toContain(`href="${address}/close?from=check"`)
+    expect((await held()).scheme.status).toBe('open')
+
+    expect((await approve()).status).toBe(303)
+
+    expect((await held()).scheme).toEqual({
+      ...loan,
+      status: decision,
+      statusCheckedOn: today(),
+      checkedOn: today(),
+    })
+    expect(proposed()).toMatchObject({ state: 'approved', decision: { decidedBy: 'test-change' } })
+  })
+
+  it('shows the decision again when the person comes back to it', async () => {
+    const { agent, close, decide } = await toClose(datePassed())
+    await decide({ decision: 'closed-permanent' })
+    const { text } = await agent.get(`${close}?from=check`).expect(200)
+    const form = formIn(text, close)
+    expect(form.decision).toBe('closed-permanent')
+    // Not the published date and page, which the person did not enter
+    expect(form['closesOn-day'] ?? '').toBe('')
+    expect(form.url ?? '').toBe('')
+  })
+
+  it('says so if the scheme changed before the person came back to it', async () => {
+    const { agent, close, decide, changeByOthers } = await toClose(datePassed())
+    await decide({ decision: 'closed-permanent' })
+    await changeByOthers({ name: 'Another name' })
+
+    const { text } = await agent.get(`${close}?from=check`).expect(409)
+
+    expect(text).toContain('nothing has been saved')
+    expect(formIn(text, close).decision).toBe('closed-permanent')
+  })
+
+  it('stays open if the person says so, even if the page says it is closed', async () => {
+    const { agent, decide } = await toClose(
+      datePassed({
+        reasons: ['page-changed', 'closing-date-passed'],
+        items: { status: item('clear', 'open', ['closed-cyclical', 'Closed']) },
+      }),
+    )
+    const res = await decide({ decision: 'open' })
+    const { text } = await agent.get(res.headers.location).expect(200)
+    expect(formIn(text, `${address}/review`).status).toBe('open')
+  })
+
+  it('can still be open, with a new closing date', async () => {
+    const { decide, approve, held } = await toClose(datePassed())
+    const passed = { decision: 'open', 'closesOn-day': '31', 'closesOn-month': '1', 'closesOn-year': '2026' }
+    const refused = await decide(passed)
+    expect(refused.status).toBe(400)
+    expect(refused.text).toContain('The new closing date must be today or later')
+    expect((await decide({ ...passed, 'closesOn-month': '13' })).text).toContain('must be a real date')
+
+    expect((await decide({ ...passed, 'closesOn-year': inYears(1) })).status).toBe(303)
+    await approve()
+
+    expect((await held()).scheme).toMatchObject({
+      status: 'open',
+      statusCheckedOn: today(),
+      closesOn: `${inYears(1)}-01-31`,
+      url: loan.url,
+    })
+  })
+
+  it('can still be open with no closing date', async () => {
+    const { decide, approve, changeByOthers, held } = await toClose(datePassed())
+    await changeByOthers({ closesOn: '2026-01-31' })
+
+    expect((await decide({ decision: 'open' })).status).toBe(303)
+    await approve()
+
+    expect((await held()).scheme.closesOn ?? null).toBeNull()
+  })
+
+  it('can still be open at a new page, which cannot be the one that has gone', async () => {
+    const { decide, approve, held } = await toClose(gone())
+    expect((await decide({ decision: 'open' })).text).toContain('Enter the address of the scheme’s new web page')
+    const notSecure = await decide({ decision: 'open', url: 'www.example.com/new' })
+    expect(notSecure.status).toBe(400)
+    expect(notSecure.text).toContain('must start with https://')
+    const same = await decide({ decision: 'open', url: `${page}#apply` })
+    expect(same.status).toBe(400)
+    expect(words(same.text)).toContain('This is the page that has gone')
+
+    expect((await decide({ decision: 'open', url: 'https://www.example.com/new' })).status).toBe(303)
+    await approve()
+
+    expect((await held()).scheme).toMatchObject({ status: 'open', url: 'https://www.example.com/new' })
+  })
+
+  it('has what changed on the page reviewed too, before it is approved', async () => {
+    const { agent, decide, sendForm, approve, held } = await toClose(
+      aChange({ reasons: ['page-changed', 'closing-date-passed'], closingDatePassed: '2026-01-31', lastRead }),
+    )
+
+    const res = await decide({ decision: 'closed-cyclical' })
+
+    expect(res.headers.location).toBe(`${address}/review?from=check`)
+    const { text } = await agent.get(res.headers.location).expect(200)
+    const form = formIn(text, `${address}/review`)
+    expect(form).toMatchObject({ status: 'closed-cyclical', amountMax: '300000' })
+    expect(text).toContain('Words that changed on the page')
+
+    // It cannot be approved by going straight to the check page
+    await agent.get(`${address}/check`).expect(303).expect('Location', res.headers.location)
+    await agent
+      .post(`${address}/approve`)
+      .type('form')
+      .send({ ...form, check: 'none' })
+      .expect(303)
+    expect((await held()).version).toBe(1)
+    expect((await sendForm(text)).headers.location).toBe(`${address}/check`)
+    await approve()
+    expect((await held()).scheme).toMatchObject({ status: 'closed-cyclical', amount: { max: 300000 } })
+  })
+
+  it('offers a closing date that the page now gives', async () => {
+    const { agent, close } = await toClose(
+      aChange({ reasons: ['page-changed', 'closing-date-passed'], closingDatePassed: '2026-01-31' }),
+    )
+    const form = formIn((await agent.get(close).expect(200)).text, close)
+    expect(form).toMatchObject({ 'closesOn-day': '30', 'closesOn-month': '4', 'closesOn-year': '2027' })
+    expect(form).not.toHaveProperty('decision')
+  })
+
+  it('asks for a later date to check it again if that has passed', async () => {
+    const { decide, changeByOthers } = await toClose(datePassed())
+    await changeByOthers({ reviewBy: '2026-01-10' })
+
+    const res = await decide({ decision: 'closed-permanent' })
+
+    expect(res.status).toBe(400)
+    expect(res.text).toContain('Check again by: this date has passed')
+    expect(formIn(res.text, `${address}/review`).status).toBe('closed-permanent')
+  })
+
+  it('saves nothing if the scheme or its page changed while the person was deciding', async () => {
+    const { agent, close, changeByOthers, held } = await toClose(datePassed())
+    const form = formIn((await agent.get(close).expect(200)).text, close)
+    await changeByOthers({ name: 'Another name' })
+
+    const res = await agent
+      .post(close)
+      .type('form')
+      .send({ ...form, decision: 'closed-permanent' })
+
+    expect(res.status).toBe(409)
+    expect(res.text).toContain('nothing has been saved')
+    expect(formIn(res.text, close).decision).toBe('closed-permanent')
+    expect((await held()).scheme.status).toBe('open')
+  })
+
+  it('does not ask once someone has closed it', async () => {
+    const { agent, close, changeByOthers } = await toClose(datePassed({ outOfDate: true }))
+    await changeByOthers({ status: 'closed-permanent' })
+
+    await agent.get(close).expect(303).expect('Location', address)
+    const { text } = await agent.get(address).expect(200)
+    expect(text).toContain('Someone has closed this scheme')
+    expect(text).not.toContain(`href="${close}"`)
+    expect(text).toContain(`href="${address}/review"`)
+  })
+
+  it('does not ask if only the page has changed', async () => {
+    const { agent } = await signedInWith()
+    await agent.get(`${address}/close`).expect(303).expect('Location', address)
+  })
+
+  it('is refused to the view level', async () => {
+    const { agent } = await signedInWith(datePassed(), 'view')
+    await agent.get(`${address}/close`).expect(403)
+    const { _csrf } = formIn((await agent.get(address).expect(200)).text, '/sign-out')
+    await agent
+      .post(`${address}/close`)
+      .type('form')
+      .send({ _csrf, version: '2', schemeVersion: '1', decision: 'closed-permanent' })
+      .expect(403)
+  })
+
+  it('can be rejected, which says when it would come back', async () => {
+    const { agent } = await signedInWith(datePassed())
+    expect(words((await agent.get(`${address}/reject`).expect(200)).text)).toContain('another closing date passes')
   })
 })

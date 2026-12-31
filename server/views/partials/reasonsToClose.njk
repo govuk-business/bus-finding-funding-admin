@@ -1,0 +1,21 @@
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{# Why a scheme may have closed, and what its page last said. The words are from an outside page, so they are only ever shown as text #}
+{% if change.pageGone %}
+  <p class="govuk-body">{{ "The page has gone." if change.waiting else "The page had gone." }} {% if change.sentToHomePage %}The site sends the reader to its home page instead.{% else %}The site says there is no such page.{% endif %} This was found on {{ change.goneFoundAt }}, when the validator looked for it on a second day.</p>
+{% endif %}
+{% if change.closingDatePassed %}
+  <p class="govuk-body">The closing date that {{ "is" if change.waiting else "was" }} published {{ "has" if change.waiting else "had" }} passed: {{ change.closingDatePassed }}.</p>
+{% endif %}
+{% if change.lastRead %}
+  {% set lastReadHtml %}
+    <p class="govuk-body">Read on {{ change.lastRead.at }}.</p>
+    {% if change.lastRead.lines %}
+      {% for line in change.lastRead.lines %}<p class="govuk-body govuk-!-margin-bottom-1 app-break-anywhere">{{ line }}</p>{% endfor %}
+    {% else %}
+      <p class="govuk-body">What it said is no longer kept.</p>
+    {% endif %}
+  {% endset %}
+  {{ govukDetails({ summaryText: "What the page said when it was last read", html: lastReadHtml }) }}
+{% elif change.waiting %}
+  <p class="govuk-body">The validator has not read this page before.</p>
+{% endif %}

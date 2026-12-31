@@ -43,11 +43,15 @@ function filledIn(change: ProposedChange, scheme: Scheme): Record<string, unknow
 
 export const isFilledIn = (change: ProposedChange, scheme: Scheme, name: string) => name in filledIn(change, scheme)
 
-/** When its details were checked is not a question: it is the day the person decides */
-export function checkedOn(day: string): FormValues {
+function dateIn(name: string, day: string): FormValues {
   const [year, month, date] = day.split('-')
-  return { 'checkedOn-year': year, 'checkedOn-month': String(Number(month)), 'checkedOn-day': String(Number(date)) }
+  return { [`${name}-year`]: year, [`${name}-month`]: String(Number(month)), [`${name}-day`]: String(Number(date)) }
 }
+
+/** When its details were checked is not a question: it is the day the person decides */
+export const checkedOn = (day: string) => dateIn('checkedOn', day)
+
+export const statusCheckedOn = (day: string) => dateIn('statusCheckedOn', day)
 
 /** What the form is given. How the scheme was found is not asked, so it is left out and the API keeps it */
 export function reviewForm(change: ProposedChange, scheme: Scheme, lists: Lists, today: string): FormValues {

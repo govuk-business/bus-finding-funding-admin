@@ -309,18 +309,20 @@ Someone with the change level can delete what is no longer wanted in the list, a
 
 ### Changes to published schemes
 
-The validator can read the page of each published scheme again from time to time. When a page has changed, it [proposes a change](https://github.com/govuk-business/bus-finding-funding-validator#proposed-changes) for a person to decide about. The start page links to the list where the checks are offered.
+The validator can read the page of each published scheme again from time to time. When a page has changed or gone, or a scheme's closing date has passed, it [proposes a change](https://github.com/govuk-business/bus-finding-funding-validator#proposed-changes) for a person to decide about. The start page links to the list where the checks are offered.
 
 | Address | Level | What it does |
 | ------- | ----- | ------------ |
-| `/proposed-changes` | View | The changes waiting for review, the one found first at the top, with the scheme, its page and which details differ. It says if the scheme has been changed since |
-| `/proposed-changes/:id` | View | One change: what is published beside what the page now says, with the words it came from, and the lines that are new on the page or gone from it. Once it is decided, who decided and when |
+| `/proposed-changes` | View | The changes waiting for review, the one found first at the top, with the scheme, its page and why it is there, such as which details differ. It says if the scheme has been changed since |
+| `/proposed-changes/:id` | View | One change: what is published beside what the page now says, with the words it came from, and the lines that are new on the page or gone from it. If the scheme may have closed, why, and what its page said when it was last read. Once it is decided, who decided and when |
+| `/proposed-changes/:id/close` | Change | Whether the scheme has closed: until the next round, for good, or still open. Only if its page has gone or its closing date has passed |
 | `/proposed-changes/:id/review` | Change | The questions of the page that changes a scheme, with what the page now says beside those it is about |
 | `/proposed-changes/:id/check` | Change | What would change, with a button to approve and publish it |
 | `/proposed-changes/:id/reject` | Change | Rejects it, with a reason. The published scheme stays as it is |
 
 - **Only a clear value is filled in**, and the review lists which were. Anything unclear, or that the page no longer gives, is listed too, and stays as it is published until the person changes it. That includes an end of the amount: a page that gives only a largest amount does not take away the smallest. The rules are in `server/proposedChanges/review.ts`.
 - **The person can correct anything on the form first.** If only other words of the page have changed, nothing is filled in. The person reads those words, changes the scheme if it needs it, and approves.
+- **No scheme is closed without a person.** Nothing is chosen for them on the page that asks. "Still open" asks for a new closing date if the old one has passed, and for the new page if the old one has gone. Whichever they choose, the status is recorded as checked that day, and they see what would change before they approve it. If words on the page have changed as well, they are shown the review with their decision in it first. The rules are in `server/proposedChanges/closing.ts`.
 - **Approving sets "Checked on" to that day**, even if nothing else changes, because a person has just checked the scheme against its page. So the review does not ask for it. If the page gives a new status, the date the status was checked is filled in as that day too. If "Check again by" has passed, the review says so and asks for a later date or none, because the API refuses a scheme that was checked after that date.
 - **The scheme is changed first, then the approval is recorded.** The change is sent to the funding data API with the version of the scheme the person was shown, and then the validator is told who approved it, by staff reference. The API takes a version only once, so a change cannot be made twice.
 

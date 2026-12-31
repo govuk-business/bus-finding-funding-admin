@@ -84,7 +84,7 @@ const LIST_FOR: Record<string, keyof Lists> = {
 
 const pounds = (amount: number) => `£${amount.toLocaleString('en-GB')}`
 
-function dateShown(value: string): string {
+export function dateShown(value: string): string {
   const date = new Date(`${value}T00:00:00Z`)
   return Number.isNaN(date.getTime())
     ? value
